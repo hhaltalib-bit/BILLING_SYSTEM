@@ -2,7 +2,7 @@
 
 import { NumericInput } from '@/components/ui/NumericInput'
 import { useState, useEffect, useCallback } from 'react'
-import { getBudgetPageData, addSavingsGoal, addToSavingsGoal, deleteSavingsGoal } from '@/app/(dashboard)/budget/actions'
+import { getSavingsGoals, addSavingsGoal, addToSavingsGoal, deleteSavingsGoal } from '@/app/(dashboard)/budget/actions'
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
 import { Plus, Trash2, Target } from 'lucide-react'
@@ -33,9 +33,9 @@ export default function GoalsPage() {
 
   const load = useCallback(async () => {
     try {
-      const d = await getBudgetPageData()
+      const savingsGoals = await getSavingsGoals()
       // budget actions expose the saved amount as current_amount
-      setGoals((d.savingsGoals ?? []).map((g) => ({
+      setGoals(savingsGoals.map((g) => ({
         id: g.id, name: g.name, target_amount: g.target_amount,
         saved_amount: g.current_amount, currency: g.currency,
       })))

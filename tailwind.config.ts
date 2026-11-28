@@ -33,7 +33,7 @@ const config: Config = {
       },
       fontFamily: {
         mono: ['IBM Plex Mono', 'monospace'],
-        sans: ['Inter', 'Noto Sans Arabic', 'sans-serif'],
+        sans: ['var(--font-inter)', 'var(--font-arabic)', 'sans-serif'],
       },
     },
   },

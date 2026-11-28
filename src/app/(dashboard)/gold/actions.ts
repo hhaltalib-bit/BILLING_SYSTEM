@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { refreshGoldPriceCache } from '@/lib/gold-price'
 import { revalidatePath } from 'next/cache'
 import { calculateGoldPriceIQD } from '@/lib/utils'
@@ -25,15 +26,32 @@ type PurchaseRow = {
 
 export async function getGoldPageData(): Promise<GoldPageData> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
-  // Purchases
-  const { data: purchasesData } = await supabase
-    .from('gold_purchases')
-    .select('id, quantity_mithqal, total_paid_iqd, purchased_at, note')
-    .eq('user_id', user.id)
-    .order('purchased_at', { ascending: false })
+  // Purchases, latest cached gold price (single row) and system settings
+  // (exchange rate & premium) are independent — run them in parallel.
+  const [
+    { data: purchasesData },
+    { data: priceData },
+    { data: settings },
+  ] = await Promise.all([
+    supabase
+      .from('gold_purchases')
+      .select('id, quantity_mithqal, total_paid_iqd, purchased_at, note')
+      .eq('user_id', user.id)
+      .order('purchased_at', { ascending: false }),
+    supabase
+      .from('gold_price_cache')
+      .select('xau_usd, fetched_at')
+      .eq('id', 1)
+      .maybeSingle(),
+    supabase
+      .from('system_settings')
+      .select('usd_to_iqd, gold_local_premium')
+      .eq('id', 1)
+      .maybeSingle(),
+  ])
 
   const purchases: GoldPurchase[] = ((purchasesData ?? []) as PurchaseRow[]).map((p) => ({
     id:                 p.id,
@@ -43,21 +61,7 @@ export async function getGoldPageData(): Promise<GoldPageData> {
     notes:              p.note ?? null,
   }))
 
-  // Latest gold price from cache (single row)
-  const { data: priceData } = await supabase
-    .from('gold_price_cache')
-    .select('xau_usd, fetched_at')
-    .eq('id', 1)
-    .maybeSingle()
-
-  // System settings for exchange rate & premium
-  const { data: settings } = await supabase
-    .from('system_settings')
-    .select('usd_to_iqd, gold_local_premium')
-    .eq('id', 1)
-    .maybeSingle()
-
-  const usdToIqd      = Number(settings?.usd_to_iqd         ?? DEFAULT_USD_TO_IQD)
+  const usdToIqd     = Number(settings?.usd_to_iqd         ?? DEFAULT_USD_TO_IQD)
   const localPremium  = Number(settings?.gold_local_premium ?? DEFAULT_GOLD_LOCAL_PREMIUM)
   const priceUsdPerOz = Number(priceData?.xau_usd ?? 0)
 
@@ -91,7 +95,7 @@ export async function addGoldPurchase(input: {
   notes?: string
 }) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const perMithqal = Math.round((input.purchase_price_iqd / input.quantity_mithqal) * 100) / 100
@@ -112,7 +116,7 @@ export async function addGoldPurchase(input: {
 
 export async function deleteGoldPurchase(id: string) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase
@@ -127,8 +131,7 @@ export async function deleteGoldPurchase(id: string) {
 }
 
 export async function refreshGoldPrice() {
-  const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   // Same logic as GET /api/gold-price, called directly (no HTTP round-trip,

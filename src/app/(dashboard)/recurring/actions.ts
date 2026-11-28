@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
 import type { RecurringTransaction, RecurringFrequency } from '@/types/recurring'
 
@@ -16,7 +17,7 @@ type Row = {
 
 export async function getRecurringTransactions(): Promise<{ items: RecurringTransaction[]; needsMigration: boolean }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { data, error } = await supabase
@@ -55,7 +56,7 @@ export async function addRecurringTransaction(input: {
   notes?: string
 }) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   if (!input.name.trim())                         throw new Error('أدخل اسم الدفعة')
@@ -81,7 +82,7 @@ export async function addRecurringTransaction(input: {
 
 export async function deleteRecurringTransaction(id: string) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase

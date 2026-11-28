@@ -1,4 +1,4 @@
-import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { redirect } from 'next/navigation'
 import { getDashboardData } from './actions'
 import { WalletCard }         from '@/components/dashboard/WalletCard'
@@ -13,8 +13,7 @@ import { T }                  from '@/components/ui/T'
 import { InfoTooltip }        from '@/components/ui/InfoTooltip'
 
 export default async function DashboardPage() {
-  const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
   const data = await getDashboardData()

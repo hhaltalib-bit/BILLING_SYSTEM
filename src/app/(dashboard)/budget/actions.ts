@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
 import { todayISO, monthStartOf } from '@/lib/budgetMonth'
 import { DEFAULT_USD_TO_IQD } from '@/lib/constants'
@@ -30,31 +31,89 @@ function currentMonth() {
   return { month, year, start }
 }
 
+// ── Savings goals (shared by the budget and goals pages) ─────
+
+function fetchSavingsGoals(supabase: SupabaseServer, userId: string) {
+  return supabase
+    .from('savings_goals')
+    .select('id, name, target_amount, saved_amount, currency, deadline, is_completed')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+}
+
+type GoalRow = {
+  id: string; name: string; target_amount: number | string; saved_amount: number | string | null
+  currency: 'IQD' | 'USD'; deadline: string | null; is_completed: boolean | null
+}
+
+function mapSavingsGoals(rows: unknown[] | null): SavingsGoal[] {
+  return ((rows ?? []) as GoalRow[]).map((g) => {
+    const target = Number(g.target_amount)
+    const saved  = Number(g.saved_amount ?? 0)
+    return {
+      id:             g.id,
+      name:           g.name,
+      target_amount:  target,
+      current_amount: saved,
+      currency:       g.currency,
+      deadline:       g.deadline ?? null,
+      percent:        target > 0 ? Math.min((saved / target) * 100, 100) : 0,
+      is_completed:   g.is_completed ?? false,
+    }
+  })
+}
+
 // ── Fetch ────────────────────────────────────────────────────
+
+/** Savings goals only — one query (the goals page needs nothing else). */
+export async function getSavingsGoals(): Promise<SavingsGoal[]> {
+  const supabase = await createServerSupabaseClient()
+  const user = await getAuthUser()
+  if (!user) throw new Error('Not authenticated')
+
+  // Same error handling as getBudgetPageData (empty list on a query error)
+  const { data } = await fetchSavingsGoals(supabase, user.id)
+  return mapSavingsGoals(data)
+}
 
 export async function getBudgetPageData() {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
-  const usdToIqd = await getUsdToIqd(supabase)
   const { month, year, start } = currentMonth()
 
-  // Budget limits for the current month, with category name
-  const { data: limitsData } = await supabase
-    .from('budget_limits')
-    .select('id, amount_iqd, category_id, categories(name_ar)')
-    .eq('user_id', user.id)
-    .eq('month', month)
-    .eq('year', year)
-
-  // Current budget month spending per category (transactions.budget_month), in IQD
-  const { data: spendData } = await supabase
-    .from('transactions')
-    .select('category_id, amount, currency')
-    .eq('user_id', user.id)
-    .eq('type', 'expense')
-    .eq('budget_month', start)
+  // All independent — run in parallel
+  const [
+    usdToIqd,
+    { data: limitsData },
+    { data: spendData },
+    { data: goalsData },
+    { data: catsData },
+  ] = await Promise.all([
+    getUsdToIqd(supabase),
+    // Budget limits for the current month, with category name
+    supabase
+      .from('budget_limits')
+      .select('id, amount_iqd, category_id, categories(name_ar)')
+      .eq('user_id', user.id)
+      .eq('month', month)
+      .eq('year', year),
+    // Current budget month spending per category (transactions.budget_month), in IQD
+    supabase
+      .from('transactions')
+      .select('category_id, amount, currency')
+      .eq('user_id', user.id)
+      .eq('type', 'expense')
+      .eq('budget_month', start),
+    fetchSavingsGoals(supabase, user.id),
+    // Categories for budget form (defaults + user's own)
+    supabase
+      .from('categories')
+      .select('id, name_ar')
+      .or(`user_id.is.null,user_id.eq.${user.id}`)
+      .order('name_ar'),
+  ])
 
   // Build spending map
   const spendMap: Record<string, number> = {}
@@ -81,38 +140,7 @@ export async function getBudgetPageData() {
     }
   })
 
-  // Savings goals
-  const { data: goalsData } = await supabase
-    .from('savings_goals')
-    .select('id, name, target_amount, saved_amount, currency, deadline, is_completed')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-
-  type GoalRow = {
-    id: string; name: string; target_amount: number | string; saved_amount: number | string | null
-    currency: 'IQD' | 'USD'; deadline: string | null; is_completed: boolean | null
-  }
-  const savingsGoals: SavingsGoal[] = ((goalsData ?? []) as GoalRow[]).map((g) => {
-    const target = Number(g.target_amount)
-    const saved  = Number(g.saved_amount ?? 0)
-    return {
-      id:             g.id,
-      name:           g.name,
-      target_amount:  target,
-      current_amount: saved,
-      currency:       g.currency,
-      deadline:       g.deadline ?? null,
-      percent:        target > 0 ? Math.min((saved / target) * 100, 100) : 0,
-      is_completed:   g.is_completed ?? false,
-    }
-  })
-
-  // Categories for budget form (defaults + user's own)
-  const { data: catsData } = await supabase
-    .from('categories')
-    .select('id, name_ar')
-    .or(`user_id.is.null,user_id.eq.${user.id}`)
-    .order('name_ar')
+  const savingsGoals = mapSavingsGoals(goalsData)
 
   const categories = ((catsData ?? []) as { id: string; name_ar: string }[]).map((c) => ({ id: c.id, name: c.name_ar }))
 
@@ -128,7 +156,7 @@ export async function addBudgetLimit(input: {
   period: 'monthly' | 'weekly'
 }) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   if (input.period !== 'monthly') throw new Error('الميزانية الأسبوعية غير مدعومة حالياً')
@@ -156,7 +184,7 @@ export async function addBudgetLimit(input: {
 
 export async function deleteBudgetLimit(id: string) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase.from('budget_limits').delete().eq('id', id).eq('user_id', user.id)
@@ -173,7 +201,7 @@ export async function addSavingsGoal(input: {
   deadline?: string
 }) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase.from('savings_goals').insert({
@@ -193,7 +221,7 @@ export async function addSavingsGoal(input: {
 
 export async function addToSavingsGoal(id: string, amount: number) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { data: goal } = await supabase
@@ -222,7 +250,7 @@ export async function addToSavingsGoal(id: string, amount: number) {
 
 export async function deleteSavingsGoal(id: string) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase.from('savings_goals').delete().eq('id', id).eq('user_id', user.id)

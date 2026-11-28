@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
 import { todayISO, budgetMonthFor } from '@/lib/budgetMonth'
 import { WALLET_META } from '@/lib/constants'
@@ -14,20 +15,21 @@ import type { SystemSettings, UserProfile } from '@/types/settings'
 
 export async function getSettingsData() {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, salary_iqd, role')
-    .eq('id', user.id)
-    .single()
-
-  const { data: settings } = await supabase
-    .from('system_settings')
-    .select('usd_to_iqd, gold_local_premium')
-    .eq('id', 1)
-    .maybeSingle()
+  const [{ data: profile }, { data: settings }] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('full_name, salary_iqd, role')
+      .eq('id', user.id)
+      .single(),
+    supabase
+      .from('system_settings')
+      .select('usd_to_iqd, gold_local_premium')
+      .eq('id', 1)
+      .maybeSingle(),
+  ])
 
   return {
     profile: {
@@ -45,7 +47,7 @@ export async function getSettingsData() {
 
 export async function updateProfile(input: { full_name: string | null; salary_iqd: number }) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { error } = await supabase
@@ -60,7 +62,7 @@ export async function updateProfile(input: { full_name: string | null; salary_iq
 
 export async function updateSystemSettings(input: SystemSettings) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { data: profile } = await supabase
@@ -96,7 +98,7 @@ export async function updateSystemSettings(input: SystemSettings) {
 // from updateProfile so it never overwrites full_name.
 export async function setProfileSalary(salary_iqd: number) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
   if (!Number.isFinite(salary_iqd) || salary_iqd < 0) throw new Error('مبلغ غير صالح')
 
@@ -127,7 +129,7 @@ export type UpdateSalaryResult =
 
 export async function updateSalary(amount?: number): Promise<UpdateSalaryResult> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   if (amount !== undefined) {
@@ -136,26 +138,41 @@ export async function updateSalary(amount?: number): Promise<UpdateSalaryResult>
     if (error) throw new Error(error.message)
   }
 
-  const { data: profile, error: profErr } = await supabase
-    .from('profiles')
-    .select('salary_iqd')
-    .eq('id', user.id)
-    .single()
+  const today       = todayISO()                      // users' local day (Iraq)
+  const budgetMonth = budgetMonthFor(today, true)     // YYYY-MM-01 of the month this salary funds
+
+  // Salary, duplicate check and the IQD wallets are independent — fetch in parallel.
+  // Into the user's IQD wallet. wallets has no currency column — IQD wallets
+  // are cash_iqd / savings_iqd; prefer cash_iqd.
+  const [
+    { data: profile, error: profErr },
+    { data: existing, error: dupErr },
+    { data: iqdWallets, error: wErr },
+  ] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('salary_iqd')
+      .eq('id', user.id)
+      .single(),
+    supabase
+      .from('transactions')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('is_salary', true)
+      .eq('budget_month', budgetMonth)
+      .limit(1),
+    supabase
+      .from('wallets')
+      .select('id, type')
+      .eq('user_id', user.id)
+      .in('type', ['cash_iqd', 'savings_iqd'])
+      .order('created_at', { ascending: true }),
+  ])
   if (profErr) throw new Error(profErr.message)
 
   const salary_iqd = Number(profile?.salary_iqd ?? 0)
   if (!(salary_iqd > 0)) return { noSalarySet: true }
 
-  const today       = todayISO()                      // users' local day (Iraq)
-  const budgetMonth = budgetMonthFor(today, true)     // YYYY-MM-01 of the month this salary funds
-
-  const { data: existing, error: dupErr } = await supabase
-    .from('transactions')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('is_salary', true)
-    .eq('budget_month', budgetMonth)
-    .limit(1)
   if (dupErr) throw new Error(dupErr.message)
 
   if (existing && existing.length > 0) {
@@ -164,15 +181,6 @@ export async function updateSalary(amount?: number): Promise<UpdateSalaryResult>
     revalidatePath('/transactions')
     return { alreadyPaid: true, budgetMonth }
   }
-
-  // Into the user's IQD wallet. wallets has no currency column — IQD wallets
-  // are cash_iqd / savings_iqd; prefer cash_iqd.
-  const { data: iqdWallets, error: wErr } = await supabase
-    .from('wallets')
-    .select('id, type')
-    .eq('user_id', user.id)
-    .in('type', ['cash_iqd', 'savings_iqd'])
-    .order('created_at', { ascending: true })
 
   if (wErr) throw new Error(wErr.message)
   const wallet = iqdWallets?.find((w) => w.type === 'cash_iqd') ?? iqdWallets?.[0]
@@ -214,7 +222,7 @@ const WALLET_ORDER: WalletType[] = ['cash_iqd', 'cash_usd', 'savings_iqd', 'savi
 
 export async function getWallets(): Promise<SettingsWallet[]> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { data, error } = await supabase
@@ -237,7 +245,7 @@ export async function getWallets(): Promise<SettingsWallet[]> {
 
 export async function updateWalletBalance(walletId: string, balance: number) {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
   if (!Number.isFinite(balance)) throw new Error('رصيد غير صالح')
 
@@ -261,7 +269,7 @@ export async function updateWalletBalance(walletId: string, balance: number) {
 // Order: transactions first (they reference wallets/categories).
 export async function resetUserData(): Promise<{ success: true; userId: string }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   for (const table of ['transactions', 'gold_purchases', 'budget_limits', 'savings_goals', 'recurring_expenses'] as const) {

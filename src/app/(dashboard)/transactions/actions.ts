@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
 import { WALLET_META } from '@/lib/constants'
 import type { WalletType } from '@/lib/types'
@@ -24,11 +25,14 @@ async function loadFormData(supabase: Awaited<ReturnType<typeof createServerSupa
     savings_usd: 'الادخار بالدولار',
   }
 
-  // Wallets
-  const { data: walletsData } = await supabase
-    .from('wallets')
-    .select('id, type, balance')
-    .eq('user_id', userId)
+  // Wallets and categories are independent — fetch in parallel
+  const [{ data: walletsData }, categories] = await Promise.all([
+    supabase
+      .from('wallets')
+      .select('id, type, balance')
+      .eq('user_id', userId),
+    loadCategories(supabase, userId),
+  ])
 
   const wallets: Wallet[] = ((walletsData ?? []) as { id: string; type: WalletType; balance: number | string }[])
     .sort((a, b) => WALLET_ORDER.indexOf(a.type) - WALLET_ORDER.indexOf(b.type))
@@ -39,8 +43,6 @@ async function loadFormData(supabase: Awaited<ReturnType<typeof createServerSupa
       currency:    WALLET_META[w.type].currency,
       label:       walletLabels[w.type] ?? w.type,
     }))
-
-  const categories = await loadCategories(supabase, userId)
 
   return { wallets, categories }
 }
@@ -65,7 +67,7 @@ async function loadCategories(supabase: Awaited<ReturnType<typeof createServerSu
 /** All categories visible to the user (Settings → Categories). */
 export async function getCategories(): Promise<Category[]> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
   return loadCategories(supabase, user.id)
 }
@@ -73,7 +75,7 @@ export async function getCategories(): Promise<Category[]> {
 /** Lightweight: only what the Add Transaction modal needs (no transaction list). */
 export async function getTransactionFormData(): Promise<{ wallets: Wallet[]; categories: Category[] }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
   return loadFormData(supabase, user.id)
 }
@@ -124,14 +126,14 @@ async function loadTransactions(supabase: Awaited<ReturnType<typeof createServer
 /** Transactions for the global search (Ctrl+K), loaded lazily when it opens. */
 export async function getSearchTransactions(): Promise<Transaction[]> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
   return loadTransactions(supabase, user.id)
 }
 
 export async function getTransactionsPageData() {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const [{ wallets, categories }, transactions] = await Promise.all([
@@ -155,7 +157,7 @@ export interface AddTransactionInput {
 
 export async function addTransaction(input: AddTransactionInput): Promise<{ id: string }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   // The modal always sends the selected wallet as `from_wallet_id`.
@@ -239,7 +241,7 @@ const SNAPSHOT_COLS = 'id, type, amount, currency, wallet_from_id, wallet_to_id,
 
 export async function deleteTransaction(id: string): Promise<{ success: boolean; error?: string; deleted?: TransactionSnapshot }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { success: false, error: 'Not authenticated' }
 
   const { data: deleted, error } = await supabase
@@ -272,7 +274,7 @@ export async function deleteTransaction(id: string): Promise<{ success: boolean;
 
 export async function restoreTransaction(snap: TransactionSnapshot): Promise<{ success: boolean; error?: string }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { success: false, error: 'Not authenticated' }
 
   if (!['income', 'expense', 'transfer'].includes(snap.type) || !['IQD', 'USD'].includes(snap.currency) || !(snap.amount > 0)) {
@@ -320,7 +322,7 @@ export interface UpdateTransactionInput {
 
 export async function updateTransaction(id: string, input: UpdateTransactionInput): Promise<{ success: boolean; error?: string }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { success: false, error: 'Not authenticated' }
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { success: false, error: 'تاريخ غير صالح' }
@@ -360,7 +362,7 @@ const CATEGORY_NAME_MAX = 30
  *  (case-insensitive), including against the shared defaults. */
 export async function addCategory(name: string, icon: string): Promise<{ success: boolean; category?: Category; error?: string }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { success: false, error: 'Not authenticated' }
 
   const clean = name.trim().replace(/\s+/g, ' ')
@@ -389,7 +391,7 @@ export async function addCategory(name: string, icon: string): Promise<{ success
  *  budget limits for it are removed (ON DELETE CASCADE). */
 export async function deleteCategory(id: string): Promise<{ success: boolean; error?: string }> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { success: false, error: 'Not authenticated' }
 
   const { data: deleted, error } = await supabase

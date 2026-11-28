@@ -1,20 +1,14 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { todayISO, monthStartOf, addMonths } from '@/lib/budgetMonth'
 import { DEFAULT_USD_TO_IQD } from '@/lib/constants'
 
 export async function getAnalyticsData() {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
-
-  const { data: settings } = await supabase
-    .from('system_settings')
-    .select('usd_to_iqd')
-    .eq('id', 1)
-    .maybeSingle()
-  const usdToIqd = Number(settings?.usd_to_iqd ?? DEFAULT_USD_TO_IQD)
 
   // Last 6 budget months, including the current one. Grouped by
   // transactions.budget_month: a salary paid on Nov 27 counts in December,
@@ -22,13 +16,22 @@ export async function getAnalyticsData() {
   const thisMonthStart = monthStartOf(todayISO())
   const sixMonthsAgo   = addMonths(thisMonthStart, -5)
 
-  const { data: transactions } = await supabase
-    .from('transactions')
-    .select('id, type, amount, currency, date, budget_month, category_id, categories(name_ar)')
-    .eq('user_id', user.id)
-    .gte('budget_month', sixMonthsAgo)
-    .lte('budget_month', thisMonthStart)
-    .order('budget_month', { ascending: true })
+  // Independent — run in parallel
+  const [{ data: settings }, { data: transactions }] = await Promise.all([
+    supabase
+      .from('system_settings')
+      .select('usd_to_iqd')
+      .eq('id', 1)
+      .maybeSingle(),
+    supabase
+      .from('transactions')
+      .select('id, type, amount, currency, date, budget_month, category_id, categories(name_ar)')
+      .eq('user_id', user.id)
+      .gte('budget_month', sixMonthsAgo)
+      .lte('budget_month', thisMonthStart)
+      .order('budget_month', { ascending: true }),
+  ])
+  const usdToIqd = Number(settings?.usd_to_iqd ?? DEFAULT_USD_TO_IQD)
 
   type TxRow = { id: string; type: string; amount: number | string; currency: string; date: string; budget_month: string; category_id: string | null; categories: { name_ar: string } | null }
   const txs = (transactions ?? []) as unknown as TxRow[]

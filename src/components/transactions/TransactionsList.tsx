@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { TransactionRow } from './TransactionRow'
 import { DeleteTransactionModal } from './DeleteTransactionModal'
 import { EditTransactionModal } from './EditTransactionModal'
 import type { Transaction, Category } from '@/types/transaction'
 import { useT } from '@/lib/i18n'
 import { useFormatters } from '@/lib/useFormatters'
-import { TransactionFilters, EMPTY_FILTERS, applyFilters, type FilterState } from './TransactionFilters'
+import { TransactionFilters, EMPTY_FILTERS, applyFilters, hasActiveFilters, type FilterState } from './TransactionFilters'
 
 interface Props {
   transactions: Transaction[]
@@ -25,7 +25,12 @@ export function TransactionsList({ transactions, categories, highlightId = null,
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null)
   const [editTarget,   setEditTarget]   = useState<Transaction | null>(null)
 
-  const filtered = applyFilters(transactions, filters)
+  // Recomputed only when the list or the filters change — not on every render
+  // (e.g. when a row is highlighted or a modal opens).
+  const filtered = useMemo(
+    () => (hasActiveFilters(filters) ? applyFilters(transactions, filters) : transactions),
+    [transactions, filters],
+  )
 
   // ── Highlight a transaction picked in the global search ──
   const rowRefs = useRef(new Map<string, HTMLDivElement>())

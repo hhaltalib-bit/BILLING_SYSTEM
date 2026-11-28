@@ -1,13 +1,14 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import type { AdminUser } from '@/types/admin'
 
 async function requireAdmin() {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const { data: profile } = await supabase
@@ -26,14 +27,27 @@ export async function getAdminPageData() {
   // Use service role key to read all users (bypasses RLS)
   const supabaseAdmin = createAdminClient()
 
-  const { data: profiles } = await supabaseAdmin
-    .from('profiles')
-    .select('id, full_name, role, salary_iqd, created_at')
-    .order('created_at', { ascending: false })
-
-  // Get emails from auth.users (admin-only via service role).
+  // Admin check above must pass first; the rest are independent — run in parallel.
+  // Emails come from auth.users (admin-only via service role).
   // listUsers is paginated (50/page by default) — 1000 covers a personal app.
-  const { data: authUsers } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
+  // wallets has no `currency` column (it's derived from `type`) — just count rows.
+  const [
+    { data: profiles },
+    { data: authUsers },
+    { count: txCount },
+    { count: goldCount },
+    { count: walletCount },
+  ] = await Promise.all([
+    supabaseAdmin
+      .from('profiles')
+      .select('id, full_name, role, salary_iqd, created_at')
+      .order('created_at', { ascending: false }),
+    supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }),
+    supabaseAdmin.from('transactions').select('id', { count: 'exact', head: true }),
+    supabaseAdmin.from('gold_purchases').select('id', { count: 'exact', head: true }),
+    supabaseAdmin.from('wallets').select('id', { count: 'exact', head: true }),
+  ])
+
   const emailMap = new Map(authUsers?.users?.map((u) => [u.id, u.email]) ?? [])
 
   type ProfileRow = { id: string; full_name: string | null; role: string; salary_iqd: number | string | null; created_at: string }
@@ -45,20 +59,6 @@ export async function getAdminPageData() {
     salary_iqd: Number(p.salary_iqd ?? 0),
     created_at: p.created_at,
   }))
-
-  // Summary stats
-  const { count: txCount } = await supabaseAdmin
-    .from('transactions')
-    .select('id', { count: 'exact', head: true })
-
-  const { count: goldCount } = await supabaseAdmin
-    .from('gold_purchases')
-    .select('id', { count: 'exact', head: true })
-
-  // wallets has no `currency` column (it's derived from `type`) — just count rows
-  const { count: walletCount } = await supabaseAdmin
-    .from('wallets')
-    .select('id', { count: 'exact', head: true })
 
   return {
     users,

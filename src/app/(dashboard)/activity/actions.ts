@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/supabase/getUser'
 
 // Activity feed = transactions + gold purchases, newest first by created_at
 // (when the entry was recorded). The activity_log table exists in the schema
@@ -25,7 +26,7 @@ const LIMIT = 200
 
 export async function getActivityFeed(): Promise<ActivityItem[]> {
   const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
   const [txRes, goldRes] = await Promise.all([
