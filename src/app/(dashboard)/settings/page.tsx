@@ -8,6 +8,7 @@ import { getSettingsData, updateProfile, updateSystemSettings, getWallets, updat
 import { useT } from '@/lib/i18n'
 import { useAppStore } from '@/store/useAppStore'
 import type { SystemSettings, UserProfile } from '@/types/settings'
+import { DEFAULT_USD_TO_IQD } from '@/lib/constants'
 
 export default function SettingsPage() {
   const t = useT()
@@ -15,7 +16,7 @@ export default function SettingsPage() {
           setTheme, setLang, togglePrivacy, toggleCompact, setSalary: setSalaryAmount } = useAppStore()
 
   const [profile,   setProfile]   = useState<UserProfile>({ full_name: '', salary_iqd: 0 })
-  const [settings,  setSettings]  = useState<SystemSettings>({ usd_to_iqd: 1310, gold_local_premium_percent: 0 })
+  const [settings,  setSettings]  = useState<SystemSettings>({ usd_to_iqd: DEFAULT_USD_TO_IQD, gold_local_premium_percent: 0 })
   const [isAdmin,   setIsAdmin]   = useState(false)
   const [email,     setEmail]     = useState('')
   const [loading,   setLoading]   = useState(true)
@@ -41,7 +42,14 @@ export default function SettingsPage() {
     setResetting(true)
     setResetMsg('')
     try {
-      const { userId } = await resetUserData()
+      const result = await resetUserData()
+      if (!result.ok) {
+        setResetOk(false)
+        setResetMsg(t(result.message))
+        setResetting(false)
+        return
+      }
+      const { userId } = result.data
       // Clear the onboarding flag so the welcome popup shows again
       try { localStorage.removeItem(`finova_onboarding_done_${userId}`) } catch { /* storage blocked */ }
       setSalaryAmount(0)
@@ -94,7 +102,8 @@ export default function SettingsPage() {
     const val = parseFloat(walletEdits[w.id] ?? '0') || 0
     setSavingWallet(w.id)
     try {
-      await updateWalletBalance(w.id, val)
+      const result = await updateWalletBalance(w.id, val)
+      if (!result.ok) { setWalletMsg('❌ ' + t(result.message)); return }
       setWallets((prev) => prev.map((x) => (x.id === w.id ? { ...x, balance: val } : x)))
       setWalletMsg(`✅ ${t('تم تحديث')} ${t(w.name)}`)
       setTimeout(() => setWalletMsg(''), 3000)
@@ -309,7 +318,7 @@ export default function SettingsPage() {
               <label style={labelStyle}>{t('سعر صرف الدولار (IQD)')}</label>
               <NumericInput
                 value={String(settings.usd_to_iqd)}
-                onChange={(raw) => setSettings({ ...settings, usd_to_iqd: parseFloat(raw) || 1310 })}
+                onChange={(raw) => setSettings({ ...settings, usd_to_iqd: parseFloat(raw) || DEFAULT_USD_TO_IQD })}
                 style={inputStyle}
               />
             </div>

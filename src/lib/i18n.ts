@@ -492,6 +492,27 @@ const pageTranslations: Record<string, { en: string }> = {
   "إخفاء كلمة السر": { en: "Hide password" },
   // ── Page transition ──
   "جاري تحميل الصفحة": { en: "Loading page" },
+  // ── Server action errors (ActionResult messages) ──
+  "يجب تسجيل الدخول": { en: "Please sign in" },
+  "حدث خطأ غير متوقع": { en: "An unexpected error occurred" },
+  "معرّف غير صالح": { en: "Invalid ID" },
+  "المبلغ كبير جداً": { en: "Amount is too large" },
+  "عملة غير صالحة": { en: "Invalid currency" },
+  "النص طويل جداً": { en: "Text is too long" },
+  "نوع غير صالح": { en: "Invalid type" },
+  "أدخل الكمية": { en: "Enter the quantity" },
+  "الكمية كبيرة جداً": { en: "Quantity is too large" },
+  "الاسم طويل جداً": { en: "Name is too long" },
+  "رصيد غير صالح": { en: "Invalid balance" },
+  "انتهت مهلة التراجع": { en: "Undo period has expired" },
+  "اختر محفظتين مختلفتين": { en: "Choose two different wallets" },
+  "الهدف غير موجود": { en: "Goal not found" },
+  "المستخدم غير موجود": { en: "User not found" },
+  "يوجد حد لهذه الفئة في هذا الشهر بالفعل": { en: "This category already has a limit this month" },
+  "الميزانية الأسبوعية غير مدعومة حالياً": { en: "Weekly budgets are not supported yet" },
+  "حدث خطأ أثناء إعادة التعيين": { en: "An error occurred while resetting" },
+  "غير مصرح — مسؤولون فقط": { en: "Unauthorized — admins only" },
+  "لا يمكنك إزالة صلاحية المسؤول عن حسابك": { en: "You cannot remove admin rights from your own account" },
 }
 
 export function translateArabic(arabic: string, lang: 'ar' | 'en'): string {

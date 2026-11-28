@@ -15,8 +15,8 @@ const { chromium } = require('playwright')
 //   node scripts/e2e-snapshot.cjs save / restore
 // ============================================================
 const BASE_URL   = 'http://localhost:3000'
-const TEST_EMAIL = (process.env.TEST_EMAIL || process.env.NEXT_PUBLIC_TEST_EMAIL || '').trim()
-const TEST_PASS  = (process.env.TEST_PASS  || process.env.NEXT_PUBLIC_TEST_PASS  || '').trim()
+const TEST_EMAIL = (process.env.TEST_EMAIL || '').trim()
+const TEST_PASS  = (process.env.TEST_PASS  || '').trim()
 
 const RUN_TAG = `e2e-${Date.now().toString(36)}` // makes test rows easy to find
 const results = []

@@ -32,7 +32,8 @@ export function AddSavingsGoalModal({ onClose }: Props) {
 
     startTransition(async () => {
       try {
-        await addSavingsGoal({ name: name.trim(), target_amount: amt, currency, deadline: deadline || undefined })
+        const result = await addSavingsGoal({ name: name.trim(), target_amount: amt, currency, deadline: deadline || undefined })
+        if (!result.ok) { setError(t(result.message)); return }
         onClose()
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))

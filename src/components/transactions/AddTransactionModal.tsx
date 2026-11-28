@@ -87,7 +87,7 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
 
     startTransition(async () => {
       try {
-        const { id } = await addTransaction({
+        const result = await addTransaction({
           type,
           amount: amt,
           currency,
@@ -96,10 +96,12 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
           category_id:    categoryId || undefined,
           note:           note       || undefined,
         })
+        if (!result.ok) { setError(tr(result.message)); return }
+        const { id } = result.data
         // Undo = delete the row just added (the DB trigger reverses its balance effect)
         showUndoToast(tr('تم إضافة الحركة ✓'), async () => {
           const r = await deleteTransaction(id)
-          if (!r.success) throw new Error(tr(r.error ?? 'حدث خطأ'))
+          if (!r.ok) throw new Error(tr(r.message))
         })
         onSuccess?.()
         onClose()

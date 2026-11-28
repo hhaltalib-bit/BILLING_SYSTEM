@@ -6,6 +6,10 @@ import { revalidatePath } from 'next/cache'
 import { todayISO, monthStartOf } from '@/lib/budgetMonth'
 import { DEFAULT_USD_TO_IQD } from '@/lib/constants'
 import type { BudgetLimit, SavingsGoal } from '@/types/budget'
+import { type ActionResult, ok, fail, notAuthenticated, unknownError, ERROR_CODES } from '@/lib/action-result'
+import { AddBudgetLimitSchema, AddSavingsGoalSchema, AddToSavingsGoalSchema, firstIssue } from '@/lib/validators'
+import { log } from '@/lib/logger'
+import { roundMoney } from '@/lib/utils'
 
 // Adapted to the Part 1 schema (supabase/schema.sql):
 //   budget_limits: amount_iqd + month + year  (monthly caps, stored in IQD,
@@ -14,6 +18,8 @@ import type { BudgetLimit, SavingsGoal } from '@/types/budget'
 //   categories:    global defaults (user_id IS NULL) + user's own
 
 type SupabaseServer = Awaited<ReturnType<typeof createServerSupabaseClient>>
+
+const FUNCTION_NOT_FOUND = 'PGRST202'   // PostgREST: RPC missing (migration not run yet)
 
 async function getUsdToIqd(supabase: SupabaseServer): Promise<number> {
   const { data } = await supabase
@@ -126,7 +132,7 @@ export async function getBudgetPageData() {
   type LimitRow = { id: string; amount_iqd: number | string; category_id: string; categories: { name_ar: string } | null }
   const budgetLimits: BudgetLimit[] = ((limitsData ?? []) as unknown as LimitRow[]).map((l) => {
     const limit   = Number(l.amount_iqd)
-    const spent   = spendMap[l.category_id] ?? 0
+    const spent   = roundMoney(spendMap[l.category_id] ?? 0)
     const percent = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0
     return {
       id:            l.id,
@@ -149,35 +155,52 @@ export async function getBudgetPageData() {
 
 // ── Add Budget Limit ─────────────────────────────────────────
 
-export async function addBudgetLimit(input: {
+export async function addBudgetLimit(rawInput: {
   category_id: string
   limit_amount: number
   currency: 'IQD' | 'USD'
   period: 'monthly' | 'weekly'
-}) {
-  const supabase = await createServerSupabaseClient()
+}): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
+  if (!user) return notAuthenticated()
 
-  if (input.period !== 'monthly') throw new Error('الميزانية الأسبوعية غير مدعومة حالياً')
+  const parsed = AddBudgetLimitSchema.safeParse(rawInput)
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+  const input = parsed.data
+  if (input.period !== 'monthly') return fail(ERROR_CODES.VALIDATION_ERROR, 'الميزانية الأسبوعية غير مدعومة حالياً')
 
-  const usdToIqd   = await getUsdToIqd(supabase)
-  const amountIqd  = input.currency === 'USD' ? input.limit_amount * usdToIqd : input.limit_amount
+  const supabase = await createServerSupabaseClient()
+
+  // The category must be a global default or one of the user's own
+  const [usdToIqd, { data: category }] = await Promise.all([
+    getUsdToIqd(supabase),
+    supabase
+      .from('categories')
+      .select('id')
+      .eq('id', input.category_id)
+      .or(`user_id.is.null,user_id.eq.${user.id}`)
+      .maybeSingle(),
+  ])
+  if (!category) return fail(ERROR_CODES.NOT_FOUND, 'الفئة غير موجودة')
+
+  const amountIqd = input.currency === 'USD' ? input.limit_amount * usdToIqd : input.limit_amount
   const { month, year } = currentMonth()
 
   const { error } = await supabase.from('budget_limits').insert({
     user_id:     user.id,
     category_id: input.category_id,
-    amount_iqd:  Math.round(amountIqd * 100) / 100,
+    amount_iqd:  roundMoney(amountIqd),
     month,
     year,
   })
 
   if (error) {
-    if (error.code === '23505') throw new Error('يوجد حد لهذه الفئة في هذا الشهر بالفعل')
-    throw new Error(error.message)
+    if (error.code === '23505') return fail(ERROR_CODES.DUPLICATE, 'يوجد حد لهذه الفئة في هذا الشهر بالفعل')
+    log('error', 'addBudgetLimit', 'insert failed', error)
+    return unknownError()
   }
   revalidatePath('/budget')
+  return ok()
 }
 
 // ── Delete Budget Limit ───────────────────────────────────────
@@ -194,16 +217,20 @@ export async function deleteBudgetLimit(id: string) {
 
 // ── Add Savings Goal ─────────────────────────────────────────
 
-export async function addSavingsGoal(input: {
+export async function addSavingsGoal(rawInput: {
   name: string
   target_amount: number
   currency: 'IQD' | 'USD'
   deadline?: string
-}) {
-  const supabase = await createServerSupabaseClient()
+}): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
+  if (!user) return notAuthenticated()
 
+  const parsed = AddSavingsGoalSchema.safeParse(rawInput)
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+  const input = parsed.data
+
+  const supabase = await createServerSupabaseClient()
   const { error } = await supabase.from('savings_goals').insert({
     user_id:       user.id,
     name:          input.name,
@@ -213,37 +240,66 @@ export async function addSavingsGoal(input: {
     saved_amount:  0,
   })
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    log('error', 'addSavingsGoal', 'insert failed', error)
+    return unknownError()
+  }
   revalidatePath('/budget')
+  revalidatePath('/goals')
+  return ok()
 }
 
 // ── Add to Savings Goal ───────────────────────────────────────
+// Atomic: one UPDATE ... SET saved_amount = saved_amount + amount inside the
+// add_to_savings_goal RPC (migration 013), so two concurrent additions can
+// not overwrite each other.
 
-export async function addToSavingsGoal(id: string, amount: number) {
-  const supabase = await createServerSupabaseClient()
+export async function addToSavingsGoal(goalId: string, amount: number): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
+  if (!user) return notAuthenticated()
 
-  const { data: goal } = await supabase
-    .from('savings_goals')
-    .select('saved_amount, target_amount')
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .single()
+  const parsed = AddToSavingsGoalSchema.safeParse({ goal_id: goalId, amount })
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+  const input = parsed.data
 
-  if (!goal) throw new Error('Goal not found')
+  const supabase = await createServerSupabaseClient()
+  const { data: found, error } = await supabase.rpc('add_to_savings_goal', {
+    p_goal_id: input.goal_id,
+    p_amount:  input.amount,
+    p_user_id: user.id,
+  })
 
-  const newAmount    = Number(goal.saved_amount ?? 0) + amount
-  const is_completed = newAmount >= Number(goal.target_amount)
+  if (error?.code === FUNCTION_NOT_FOUND) {
+    // Until migration 013 is applied: the previous read-then-write update.
+    log('warn', 'addToSavingsGoal', 'add_to_savings_goal missing — run migration 013; using non-atomic update')
+    const { data: goal } = await supabase
+      .from('savings_goals')
+      .select('saved_amount, target_amount')
+      .eq('id', input.goal_id)
+      .eq('user_id', user.id)
+      .maybeSingle()
+    if (!goal) return fail(ERROR_CODES.NOT_FOUND, 'الهدف غير موجود')
 
-  const { error } = await supabase
-    .from('savings_goals')
-    .update({ saved_amount: newAmount, is_completed })
-    .eq('id', id)
-    .eq('user_id', user.id)
+    const newAmount = roundMoney(Number(goal.saved_amount ?? 0) + input.amount)
+    const { error: upErr } = await supabase
+      .from('savings_goals')
+      .update({ saved_amount: newAmount, is_completed: newAmount >= Number(goal.target_amount) })
+      .eq('id', input.goal_id)
+      .eq('user_id', user.id)
+    if (upErr) {
+      log('error', 'addToSavingsGoal', 'update failed', upErr)
+      return unknownError()
+    }
+  } else if (error) {
+    log('error', 'addToSavingsGoal', 'rpc failed', error)
+    return unknownError()
+  } else if (!found) {
+    return fail(ERROR_CODES.NOT_FOUND, 'الهدف غير موجود')
+  }
 
-  if (error) throw new Error(error.message)
   revalidatePath('/budget')
+  revalidatePath('/goals')
+  return ok()
 }
 
 // ── Delete Savings Goal ───────────────────────────────────────

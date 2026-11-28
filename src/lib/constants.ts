@@ -30,3 +30,24 @@ export const GOLD_MITHQAL_TO_GRAMS = 4.68
 // Default system values
 export const DEFAULT_USD_TO_IQD         = 1310
 export const DEFAULT_GOLD_LOCAL_PREMIUM = 21.0
+
+/** A salary paid on or after this day of month N belongs to month N+1's budget.
+ *  Keep in sync with public.budget_month_for() (migration 005). */
+export const SALARY_CUTOFF_DAY = 25
+
+/** Max transactions loaded for the list, its filters and the global search. */
+export const TRANSACTION_FETCH_LIMIT = 500
+
+/** How long a deleted transaction can be restored (deleted_transactions.expires_at, migration 010). */
+export const UNDO_TIMEOUT_MINUTES = 5
+
+// Wallets: display order and the Arabic names used on the dashboard and in
+// the transaction form (translation keys in src/lib/i18n.ts).
+export const WALLET_ORDER: WalletType[] = ['cash_iqd', 'cash_usd', 'savings_iqd', 'savings_usd']
+
+export const WALLET_LABELS_AR: Record<WalletType, string> = {
+  cash_iqd:    'النقد الديناري',
+  cash_usd:    'النقد الدولاري',
+  savings_iqd: 'الادخار بالدينار',
+  savings_usd: 'الادخار بالدولار',
+}

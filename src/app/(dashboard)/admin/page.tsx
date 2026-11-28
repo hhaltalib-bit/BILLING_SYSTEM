@@ -40,7 +40,8 @@ export default function AdminPage() {
     if (!confirm(`${t('تغيير دور')} ${user.email} ${t('إلى')} "${newRole}"؟`)) return
     setWorking(user.id)
     try {
-      await setUserRole(user.id, newRole)
+      const result = await setUserRole(user.id, newRole)
+      if (!result.ok) { alert(t(result.message)); return }
       await load()
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err))

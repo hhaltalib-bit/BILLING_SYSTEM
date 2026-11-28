@@ -4,6 +4,7 @@ import { createClient as createServerSupabaseClient } from '@/lib/supabase/serve
 import { getAuthUser } from '@/lib/supabase/getUser'
 import { todayISO, monthStartOf, addMonths } from '@/lib/budgetMonth'
 import { DEFAULT_USD_TO_IQD } from '@/lib/constants'
+import { roundMoney } from '@/lib/utils'
 
 export async function getAnalyticsData() {
   const supabase = await createServerSupabaseClient()
@@ -49,6 +50,7 @@ export async function getAnalyticsData() {
     if (tx.type === 'expense') monthlyMap[key].expense += amt
   })
   const monthly = Object.values(monthlyMap)
+    .map((m) => ({ ...m, income: roundMoney(m.income), expense: roundMoney(m.expense) }))
 
   // Category breakdown (expenses only, this budget month)
   const categoryMap: Record<string, { name: string; total: number }> = {}
@@ -61,12 +63,13 @@ export async function getAnalyticsData() {
       categoryMap[catName].total += amt
     })
   const categoryBreakdown = Object.values(categoryMap)
+    .map((c) => ({ ...c, total: roundMoney(c.total) }))
     .sort((a, b) => b.total - a.total)
     .slice(0, 8)
 
   // Totals
-  const totalIncome  = txs.filter((t) => t.type === 'income').reduce((s, t) => s + (t.currency === 'USD' ? Number(t.amount) * usdToIqd : Number(t.amount)), 0)
-  const totalExpense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + (t.currency === 'USD' ? Number(t.amount) * usdToIqd : Number(t.amount)), 0)
+  const totalIncome  = roundMoney(txs.filter((t) => t.type === 'income').reduce((s, t) => s + (t.currency === 'USD' ? Number(t.amount) * usdToIqd : Number(t.amount)), 0))
+  const totalExpense = roundMoney(txs.filter((t) => t.type === 'expense').reduce((s, t) => s + (t.currency === 'USD' ? Number(t.amount) * usdToIqd : Number(t.amount)), 0))
 
   return { monthly, categoryBreakdown, totalIncome, totalExpense, usdToIqd }
 }

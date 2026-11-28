@@ -2,8 +2,8 @@
 
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
 import { getAuthUser } from '@/lib/supabase/getUser'
-import { calculateGoldPriceIQD } from '@/lib/utils'
-import { WALLET_META, DEFAULT_USD_TO_IQD, DEFAULT_GOLD_LOCAL_PREMIUM } from '@/lib/constants'
+import { calculateGoldPriceIQD, roundMoney } from '@/lib/utils'
+import { WALLET_META, WALLET_ORDER, WALLET_LABELS_AR, DEFAULT_USD_TO_IQD, DEFAULT_GOLD_LOCAL_PREMIUM } from '@/lib/constants'
 import type { WalletType, Currency, TxType } from '@/lib/types'
 import { todayISO, monthStartOf, addMonths } from '@/lib/budgetMonth'
 import type { DashboardData, WalletSummary, GoldSummary, RecentTransaction, PeriodTotals, CategorySpend } from '@/types/dashboard'
@@ -14,7 +14,6 @@ import type { DashboardData, WalletSummary, GoldSummary, RecentTransaction, Peri
 //   gold_price_cache.xau_usd + system_settings → per-mithqal IQD price
 //   transactions.note, categories.name_ar, profiles.salary_iqd
 
-const WALLET_ORDER: WalletType[] = ['cash_iqd', 'cash_usd', 'savings_iqd', 'savings_usd']
 
 interface TxRow {
   id:          string
@@ -111,38 +110,31 @@ export async function getDashboardData(): Promise<DashboardData> {
   const goldPremium   = Number(settings?.gold_local_premium ?? DEFAULT_GOLD_LOCAL_PREMIUM)
 
   // ── Wallets ──────────────────────────────────────────────
-  const walletLabels: Record<WalletType, string> = {
-    cash_iqd:    'النقد الديناري',
-    cash_usd:    'النقد الدولاري',
-    savings_iqd: 'الادخار بالدينار',
-    savings_usd: 'الادخار بالدولار',
-  }
-
   const wallets: WalletSummary[] = (walletsData ?? [])
     .map((w: { id: string; type: WalletType; balance: number | string }) => ({
       id:          w.id,
       wallet_type: w.type,
       balance:     Number(w.balance),
       currency:    WALLET_META[w.type].currency,
-      label:       walletLabels[w.type] ?? w.type,
+      label:       WALLET_LABELS_AR[w.type] ?? w.type,
     }))
     .sort((a, b) => WALLET_ORDER.indexOf(a.wallet_type) - WALLET_ORDER.indexOf(b.wallet_type))
 
   // Net worth: convert USD wallets to IQD then sum
-  const netWorthIQD = wallets.reduce((sum, w) => {
+  const netWorthIQD = roundMoney(wallets.reduce((sum, w) => {
     return sum + (w.currency === 'IQD' ? w.balance : w.balance * usdToIqd)
-  }, 0)
+  }, 0))
 
   // ── Gold ─────────────────────────────────────────────────
   let gold: GoldSummary | null = null
   if (goldData && goldData.length > 0) {
     const rows = goldData as { quantity_mithqal: number | string; total_paid_iqd: number | string }[]
     const totalMithqal  = rows.reduce((s, g) => s + Number(g.quantity_mithqal), 0)
-    const totalCost     = rows.reduce((s, g) => s + Number(g.total_paid_iqd), 0)
+    const totalCost     = roundMoney(rows.reduce((s, g) => s + Number(g.total_paid_iqd), 0))
     const xauUsd        = Number(goldPriceData?.xau_usd ?? 0)
     const currentPrice  = xauUsd > 0 ? calculateGoldPriceIQD(xauUsd, usdToIqd, goldPremium) : 0
-    const currentValue  = totalMithqal * currentPrice
-    const profitLoss    = currentValue - totalCost
+    const currentValue  = roundMoney(totalMithqal * currentPrice)
+    const profitLoss    = roundMoney(currentValue - totalCost)
     const profitLossPct = totalCost > 0 ? (profitLoss / totalCost) * 100 : 0
 
     gold = {
@@ -179,9 +171,9 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   const toIqd = (tx: MonthTxRow) => (tx.currency === 'USD' ? Number(tx.amount) * usdToIqd : Number(tx.amount))
   const totals = (rows: MonthTxRow[]): PeriodTotals => {
-    const income  = rows.filter((t) => t.type === 'income').reduce((s, t) => s + toIqd(t), 0)
-    const expense = rows.filter((t) => t.type === 'expense').reduce((s, t) => s + toIqd(t), 0)
-    return { income, expense, net: income - expense }
+    const income  = roundMoney(rows.filter((t) => t.type === 'income').reduce((s, t) => s + toIqd(t), 0))
+    const expense = roundMoney(rows.filter((t) => t.type === 'expense').reduce((s, t) => s + toIqd(t), 0))
+    return { income, expense, net: roundMoney(income - expense) }
   }
   const thisMonthRows = monthTx.filter((t) => t.budget_month === thisMonthStart)
   const prevMonthRows = monthTx.filter((t) => t.budget_month === prevMonthStart && t.date <= prevSameDay)
@@ -192,7 +184,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   // budget month's salary — the one actually received for it if recorded,
   // otherwise the expected salary from the profile. A salary already paid for
   // next month (on/after the 25th) does not count here.
-  const salaryReceived = thisMonthRows.filter((t) => t.is_salary && t.type === 'income').reduce((s, t) => s + toIqd(t), 0)
+  const salaryReceived = roundMoney(thisMonthRows.filter((t) => t.is_salary && t.type === 'income').reduce((s, t) => s + toIqd(t), 0))
   const forecastSalary = salaryReceived > 0 ? salaryReceived : salaryAmount
   const daysPassed          = d
   const totalSpentThisMonth = current.expense
@@ -207,7 +199,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     byCategory[name] = (byCategory[name] ?? 0) + toIqd(tx)
   }
   const categorySpend: CategorySpend[] = Object.entries(byCategory)
-    .map(([name, total]) => ({ name, total }))
+    .map(([name, total]) => ({ name, total: roundMoney(total) }))
     .sort((a, b) => b.total - a.total)
 
   return {

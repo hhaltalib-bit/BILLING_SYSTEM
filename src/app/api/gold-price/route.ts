@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { refreshGoldPriceCache } from '@/lib/gold-price'
+import { log } from '@/lib/logger'
 
 // Always run on request: stops `next build` from attempting static generation
 // (that attempt threw DYNAMIC_SERVER_USAGE and logged the full metals.dev URL).
@@ -24,7 +25,7 @@ export async function GET() {
     return NextResponse.json({ xau_usd, price_usd_per_oz: xau_usd, source, fetched_at })
   } catch (err) {
     const message = redact(err instanceof Error ? err.message : String(err))
-    console.error('[gold-price]', message)
+    log('error', 'gold-price', message)
     return NextResponse.json(
       { error: message },
       { status: 502 }

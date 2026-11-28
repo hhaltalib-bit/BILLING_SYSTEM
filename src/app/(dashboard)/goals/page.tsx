@@ -53,7 +53,8 @@ export default function GoalsPage() {
     if (!target || target <= 0) { setFormError(t('أدخل المبلغ المستهدف')); return }
     setSaving(true)
     try {
-      await addSavingsGoal({ name: newName, target_amount: target, currency: 'IQD' })
+      const result = await addSavingsGoal({ name: newName, target_amount: target, currency: 'IQD' })
+      if (!result.ok) { setFormError(t(result.message)); return }
       setNewName(''); setNewTarget(''); setShowAdd(false); setFormError('')
       await load()
     } catch (err) {
@@ -67,7 +68,8 @@ export default function GoalsPage() {
     const amt = parseFloat(addAmounts[goal.id] ?? '0')
     if (!amt || amt <= 0) return
     try {
-      await addToSavingsGoal(goal.id, amt)
+      const result = await addToSavingsGoal(goal.id, amt)
+      if (!result.ok) { alert(t(result.message)); return }
       setAddAmounts({ ...addAmounts, [goal.id]: '' })
       await load()
     } catch (err) {

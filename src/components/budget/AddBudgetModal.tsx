@@ -33,7 +33,8 @@ export function AddBudgetModal({ categories, onClose }: Props) {
 
     startTransition(async () => {
       try {
-        await addBudgetLimit({ category_id: categoryId, limit_amount: amt, currency, period })
+        const result = await addBudgetLimit({ category_id: categoryId, limit_amount: amt, currency, period })
+        if (!result.ok) { setError(t(result.message)); return }
         onClose()
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))

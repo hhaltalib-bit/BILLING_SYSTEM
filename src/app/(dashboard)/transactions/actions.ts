@@ -3,7 +3,10 @@
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
 import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
-import { WALLET_META } from '@/lib/constants'
+import { WALLET_META, WALLET_ORDER, WALLET_LABELS_AR, DEFAULT_USD_TO_IQD, TRANSACTION_FETCH_LIMIT } from '@/lib/constants'
+import { type ActionResult, ok, fail, notAuthenticated, unknownError, ERROR_CODES } from '@/lib/action-result'
+import { AddTransactionSchema, UpdateTransactionSchema, firstIssue } from '@/lib/validators'
+import { log } from '@/lib/logger'
 import type { WalletType } from '@/lib/types'
 import type { TxType, Currency, Transaction, Wallet, Category } from '@/types/transaction'
 
@@ -12,19 +15,14 @@ import type { TxType, Currency, Transaction, Wallet, Category } from '@/types/tr
 //   categories.name_ar / name_en / icon  (no `type` column → every category is 'both')
 //   transactions.wallet_from_id / wallet_to_id
 
-const WALLET_ORDER: WalletType[] = ['cash_iqd', 'cash_usd', 'savings_iqd', 'savings_usd']
+type SupabaseServer = Awaited<ReturnType<typeof createServerSupabaseClient>>
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 
 // ── Fetch ────────────────────────────────────────────────────
 
 // Wallets + categories for the Add Transaction form
 async function loadFormData(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, userId: string) {
-  const walletLabels: Record<string, string> = {
-    cash_iqd:    'النقد الديناري',
-    cash_usd:    'النقد الدولاري',
-    savings_iqd: 'الادخار بالدينار',
-    savings_usd: 'الادخار بالدولار',
-  }
-
   // Wallets and categories are independent — fetch in parallel
   const [{ data: walletsData }, categories] = await Promise.all([
     supabase
@@ -41,7 +39,7 @@ async function loadFormData(supabase: Awaited<ReturnType<typeof createServerSupa
       wallet_type: w.type,
       balance:     Number(w.balance),
       currency:    WALLET_META[w.type].currency,
-      label:       walletLabels[w.type] ?? w.type,
+      label:       WALLET_LABELS_AR[w.type] ?? w.type,
     }))
 
   return { wallets, categories }
@@ -82,7 +80,6 @@ export async function getTransactionFormData(): Promise<{ wallets: Wallet[]; cat
 
 
 // Up to this many transactions are loaded for the list, its filters and search.
-const TX_LIMIT = 500
 
 const TX_SELECT = `
   id, amount, currency, type, note, date, budget_month, is_salary, created_at, balance_applied,
@@ -99,7 +96,7 @@ async function loadTransactions(supabase: Awaited<ReturnType<typeof createServer
     .eq('user_id', userId)
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(TX_LIMIT)
+    .limit(TRANSACTION_FETCH_LIMIT)
   if (error) throw new Error(error.message)
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase nested joins have complex inferred types
@@ -155,10 +152,15 @@ export interface AddTransactionInput {
   note?: string
 }
 
-export async function addTransaction(input: AddTransactionInput): Promise<{ id: string }> {
-  const supabase = await createServerSupabaseClient()
+export async function addTransaction(rawInput: AddTransactionInput): Promise<ActionResult<{ id: string }>> {
   const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
+  if (!user) return notAuthenticated()
+
+  const parsed = AddTransactionSchema.safeParse(rawInput)
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+  const input = parsed.data
+
+  const supabase = await createServerSupabaseClient()
 
   // The modal always sends the selected wallet as `from_wallet_id`.
   // Income flows INTO that wallet, so store it as wallet_to_id.
@@ -167,19 +169,23 @@ export async function addTransaction(input: AddTransactionInput): Promise<{ id: 
                    : input.type === 'transfer' ? (input.to_wallet_id ?? null)
                    : null
 
-  if (!(input.amount > 0)) throw new Error('أدخل مبلغاً صحيحاً')
+  if (input.type === 'transfer' && !walletTo) return fail(ERROR_CODES.VALIDATION_ERROR, 'اختر محفظة الوجهة')
+  if (input.type === 'transfer' && walletFrom === walletTo) return fail(ERROR_CODES.VALIDATION_ERROR, 'اختر محفظتين مختلفتين')
 
-  // Guard: every referenced wallet must exist and belong to this user
-  // (FK checks alone would accept another user's wallet id).
+  // Guard: every referenced wallet must exist and belong to this user, and the
+  // category must be a global default or the user's own (FK checks alone
+  // would accept another user's ids).
   const walletIds = [walletFrom, walletTo].filter((id): id is string => !!id)
-  if (walletIds.length === 0) throw new Error('اختر المحفظة')
-  const { data: owned } = await supabase
-    .from('wallets')
-    .select('id, type')
-    .eq('user_id', user.id)
-    .in('id', walletIds)
-  if ((owned ?? []).length !== new Set(walletIds).size) throw new Error('المحفظة غير موجودة')
-  if (input.type === 'transfer' && walletFrom === walletTo) throw new Error('اختر محفظتين مختلفتين')
+  const [{ data: owned }, categoryOk] = await Promise.all([
+    supabase
+      .from('wallets')
+      .select('id, type')
+      .eq('user_id', user.id)
+      .in('id', walletIds),
+    categoryVisible(supabase, user.id, input.category_id),
+  ])
+  if ((owned ?? []).length !== new Set(walletIds).size) return fail(ERROR_CODES.NOT_FOUND, 'المحفظة غير موجودة')
+  if (!categoryOk) return fail(ERROR_CODES.NOT_FOUND, 'الفئة غير موجودة')
 
   // If any wallet's currency differs from the transaction currency, the DB
   // trigger converts with exchange_rate — store today's rate on the row so
@@ -193,7 +199,7 @@ export async function addTransaction(input: AddTransactionInput): Promise<{ id: 
       .select('usd_to_iqd')
       .eq('id', 1)
       .maybeSingle()
-    exchangeRate = Number(settings?.usd_to_iqd ?? 0) || 1310
+    exchangeRate = Number(settings?.usd_to_iqd ?? 0) || DEFAULT_USD_TO_IQD
   }
 
   const { data: inserted, error } = await supabase.from('transactions').insert({
@@ -205,109 +211,98 @@ export async function addTransaction(input: AddTransactionInput): Promise<{ id: 
     currency:       input.currency,
     wallet_from_id: walletFrom,
     wallet_to_id:   walletTo,
-    category_id:    input.category_id  ?? null,
-    note:           input.note         ?? null,
+    category_id:    input.category_id  || null,
+    note:           input.note?.trim() || null,
   }).select('id').single()
 
-  if (error) throw new Error(error.message)
-  revalidatePath('/transactions')
-  revalidatePath('/dashboard')
-  return { id: (inserted as { id: string }).id }
-}
-
-// ── Delete Transaction ───────────────────────────────────────
-
-// Wallet balance reversal is done by the DB trigger (migration 004), in the
-// same statement as the delete — only for rows with balance_applied = true.
-/** Everything needed to put a deleted transaction back exactly as it was. */
-export interface TransactionSnapshot {
-  id:              string
-  type:            TxType
-  amount:          number
-  currency:        Currency
-  wallet_from_id:  string | null
-  wallet_to_id:    string | null
-  category_id:     string | null
-  note:            string | null
-  exchange_rate:   number | null
-  date:            string
-  budget_month:    string
-  is_salary:       boolean
-  created_at:      string
-  balance_applied: boolean
-}
-
-const SNAPSHOT_COLS = 'id, type, amount, currency, wallet_from_id, wallet_to_id, category_id, note, exchange_rate, date, budget_month, is_salary, created_at, balance_applied'
-
-export async function deleteTransaction(id: string): Promise<{ success: boolean; error?: string; deleted?: TransactionSnapshot }> {
-  const supabase = await createServerSupabaseClient()
-  const user = await getAuthUser()
-  if (!user) return { success: false, error: 'Not authenticated' }
-
-  const { data: deleted, error } = await supabase
-    .from('transactions')
-    .delete()
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .select(SNAPSHOT_COLS)
-
-  if (error) return { success: false, error: error.message }
-  if (!deleted || deleted.length === 0) return { success: false, error: 'المعاملة غير موجودة' }
-
-  const row = deleted[0] as unknown as TransactionSnapshot
-  revalidatePath('/transactions')
-  revalidatePath('/dashboard')
-  return {
-    success: true,
-    deleted: {
-      ...row,
-      amount:        Number(row.amount),
-      exchange_rate: row.exchange_rate === null ? null : Number(row.exchange_rate),
-    },
+  if (error) {
+    log('error', 'addTransaction', 'insert failed', error)
+    return unknownError()
   }
+  revalidatePath('/transactions')
+  revalidatePath('/dashboard')
+  return ok({ id: (inserted as { id: string }).id })
+}
+
+/** Category id is empty (none), a global default, or one of the user's own. */
+async function categoryVisible(supabase: SupabaseServer, userId: string, categoryId: string | null | undefined) {
+  if (!categoryId) return true
+  const { data } = await supabase
+    .from('categories')
+    .select('id')
+    .eq('id', categoryId)
+    .or(`user_id.is.null,user_id.eq.${userId}`)
+    .maybeSingle()
+  return !!data
+}
+
+// ── Delete Transaction (with server-side undo) ───────────────
+// Migration 010: the deleted row is copied into deleted_transactions inside
+// the database and only an opaque undo id reaches the browser. The wallet
+// balance reversal is done by the DB trigger (migration 004).
+
+const FUNCTION_NOT_FOUND = 'PGRST202'   // PostgREST: RPC missing (migration 010 not run yet)
+
+export async function deleteTransaction(id: string): Promise<ActionResult<{ undoId: string | null }>> {
+  const user = await getAuthUser()
+  if (!user) return notAuthenticated()
+  if (!UUID_RE.test(id)) return fail(ERROR_CODES.VALIDATION_ERROR, 'معرّف غير صالح')
+
+  const supabase = await createServerSupabaseClient()
+
+  const { data: undoId, error } = await supabase.rpc('delete_transaction_with_undo', { p_transaction_id: id })
+
+  if (error?.code === FUNCTION_NOT_FOUND) {
+    // Until migration 010 is applied: plain delete, no undo offered.
+    log('warn', 'deleteTransaction', 'delete_transaction_with_undo missing — run migration 010; deleting without undo')
+    const { data: deleted, error: delErr } = await supabase
+      .from('transactions')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .select('id')
+    if (delErr) {
+      log('error', 'deleteTransaction', 'delete failed', delErr)
+      return unknownError()
+    }
+    if (!deleted || deleted.length === 0) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
+    revalidatePath('/transactions')
+    revalidatePath('/dashboard')
+    return ok({ undoId: null })
+  }
+  if (error) {
+    log('error', 'deleteTransaction', 'rpc failed', error)
+    return unknownError()
+  }
+  if (!undoId) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
+
+  revalidatePath('/transactions')
+  revalidatePath('/dashboard')
+  return ok({ undoId: undoId as string })
 }
 
 // ── Restore (Undo delete) ────────────────────────────────────
-// Re-inserts a deleted transaction with its original id, date and
-// balance_applied flag; the DB trigger re-applies it to wallet balances
-// exactly as before. Ownership is re-checked server-side.
+// Re-inserts the copy the database kept (never data from the browser): same
+// id, date, budget month and balance_applied flag, so the DB trigger
+// re-applies exactly the balance effect that the delete reversed.
 
-export async function restoreTransaction(snap: TransactionSnapshot): Promise<{ success: boolean; error?: string }> {
-  const supabase = await createServerSupabaseClient()
+export async function restoreTransaction(undoId: string): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) return { success: false, error: 'Not authenticated' }
+  if (!user) return notAuthenticated()
+  if (!UUID_RE.test(undoId)) return fail(ERROR_CODES.VALIDATION_ERROR, 'معرّف غير صالح')
 
-  if (!['income', 'expense', 'transfer'].includes(snap.type) || !['IQD', 'USD'].includes(snap.currency) || !(snap.amount > 0)) {
-    return { success: false, error: 'بيانات غير صالحة' }
-  }
-  const walletIds = [snap.wallet_from_id, snap.wallet_to_id].filter((w): w is string => !!w)
-  if (walletIds.length > 0) {
-    const { data: owned } = await supabase.from('wallets').select('id').eq('user_id', user.id).in('id', walletIds)
-    if ((owned ?? []).length !== new Set(walletIds).size) return { success: false, error: 'المحفظة غير موجودة' }
-  }
+  const supabase = await createServerSupabaseClient()
+  const { data: restored, error } = await supabase.rpc('restore_deleted_transaction', { p_undo_id: undoId })
 
-  const { error } = await supabase.from('transactions').insert({
-    id:              snap.id,
-    user_id:         user.id,
-    type:            snap.type,
-    amount:          snap.amount,
-    currency:        snap.currency,
-    wallet_from_id:  snap.wallet_from_id,
-    wallet_to_id:    snap.wallet_to_id,
-    category_id:     snap.category_id,
-    note:            snap.note,
-    exchange_rate:   snap.exchange_rate,
-    date:            snap.date,
-    budget_month:    snap.budget_month,   // keep the original budget month (salary → next month)
-    is_salary:       snap.is_salary,
-    created_at:      snap.created_at,
-    balance_applied: snap.balance_applied,
-  })
-  if (error) return { success: false, error: error.message }
+  if (error) {
+    log('error', 'restoreTransaction', 'rpc failed', error)
+    return unknownError()
+  }
+  if (!restored) return fail(ERROR_CODES.NOT_FOUND, 'انتهت مهلة التراجع')
 
   revalidatePath('/transactions')
   revalidatePath('/dashboard')
-  return { success: true }
+  return ok()
 }
 
 // ── Update Transaction ───────────────────────────────────────
@@ -320,22 +315,20 @@ export interface UpdateTransactionInput {
   date:        string          // YYYY-MM-DD
 }
 
-export async function updateTransaction(id: string, input: UpdateTransactionInput): Promise<{ success: boolean; error?: string }> {
-  const supabase = await createServerSupabaseClient()
+export async function updateTransaction(id: string, rawInput: UpdateTransactionInput): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) return { success: false, error: 'Not authenticated' }
+  if (!user) return notAuthenticated()
+  if (!UUID_RE.test(id)) return fail(ERROR_CODES.VALIDATION_ERROR, 'معرّف غير صالح')
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { success: false, error: 'تاريخ غير صالح' }
+  const parsed = UpdateTransactionSchema.safeParse(rawInput)
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+  const input = parsed.data
+
+  const supabase = await createServerSupabaseClient()
 
   // Category must be a global default or one of the user's own
-  if (input.category_id) {
-    const { data: cat } = await supabase
-      .from('categories')
-      .select('id')
-      .eq('id', input.category_id)
-      .or(`user_id.is.null,user_id.eq.${user.id}`)
-      .maybeSingle()
-    if (!cat) return { success: false, error: 'الفئة غير موجودة' }
+  if (!(await categoryVisible(supabase, user.id, input.category_id))) {
+    return fail(ERROR_CODES.NOT_FOUND, 'الفئة غير موجودة')
   }
 
   const note = input.note?.trim() ? input.note.trim() : null
@@ -346,12 +339,15 @@ export async function updateTransaction(id: string, input: UpdateTransactionInpu
     .eq('user_id', user.id)
     .select('id')
 
-  if (error) return { success: false, error: error.message }
-  if (!updated || updated.length === 0) return { success: false, error: 'المعاملة غير موجودة' }
+  if (error) {
+    log('error', 'updateTransaction', 'update failed', error)
+    return unknownError()
+  }
+  if (!updated || updated.length === 0) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
 
   revalidatePath('/transactions')
   revalidatePath('/dashboard')
-  return { success: true }
+  return ok()
 }
 
 // ── Categories (custom) ──────────────────────────────────────

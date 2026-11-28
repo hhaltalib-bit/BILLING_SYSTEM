@@ -4,9 +4,13 @@ import { createClient as createServerSupabaseClient } from '@/lib/supabase/serve
 import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
 import { todayISO, budgetMonthFor } from '@/lib/budgetMonth'
-import { WALLET_META } from '@/lib/constants'
+import { WALLET_META, WALLET_ORDER, DEFAULT_USD_TO_IQD } from '@/lib/constants'
 import type { WalletType } from '@/lib/types'
 import type { SystemSettings, UserProfile } from '@/types/settings'
+import { type ActionResult, ok, fail, notAuthenticated, unknownError, ERROR_CODES } from '@/lib/action-result'
+import { WalletBalanceSchema, firstIssue } from '@/lib/validators'
+import { log } from '@/lib/logger'
+import { roundMoney } from '@/lib/utils'
 
 // Adapted to the Part 1 schema: system_settings.gold_local_premium
 // (exposed to the UI as gold_local_premium_percent). The single row (id=1)
@@ -37,7 +41,7 @@ export async function getSettingsData() {
       salary_iqd: Number(profile?.salary_iqd ?? 0),
     } as UserProfile,
     settings: {
-      usd_to_iqd:                 Number(settings?.usd_to_iqd         ?? 1310),
+      usd_to_iqd:                 Number(settings?.usd_to_iqd         ?? DEFAULT_USD_TO_IQD),
       gold_local_premium_percent: Number(settings?.gold_local_premium ?? 0),
     } as SystemSettings,
     isAdmin: profile?.role === 'admin',
@@ -218,7 +222,6 @@ export interface SettingsWallet {
   currency: 'IQD' | 'USD'
 }
 
-const WALLET_ORDER: WalletType[] = ['cash_iqd', 'cash_usd', 'savings_iqd', 'savings_usd']
 
 export async function getWallets(): Promise<SettingsWallet[]> {
   const supabase = await createServerSupabaseClient()
@@ -243,46 +246,67 @@ export async function getWallets(): Promise<SettingsWallet[]> {
     }))
 }
 
-export async function updateWalletBalance(walletId: string, balance: number) {
-  const supabase = await createServerSupabaseClient()
+export async function updateWalletBalance(walletId: string, balance: number): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
-  if (!Number.isFinite(balance)) throw new Error('رصيد غير صالح')
+  if (!user) return notAuthenticated()
 
+  const parsed = WalletBalanceSchema.safeParse({ wallet_id: walletId, balance })
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+
+  const supabase = await createServerSupabaseClient()
   const { data: updated, error } = await supabase
     .from('wallets')
-    .update({ balance })
-    .eq('id', walletId)
+    .update({ balance: roundMoney(parsed.data.balance) })
+    .eq('id', parsed.data.wallet_id)
     .eq('user_id', user.id)
     .select('id')
 
-  if (error) throw new Error(error.message)
-  if (!updated || updated.length === 0) throw new Error('المحفظة غير موجودة')
+  if (error) {
+    log('error', 'updateWalletBalance', 'update failed', error)
+    return unknownError()
+  }
+  if (!updated || updated.length === 0) return fail(ERROR_CODES.NOT_FOUND, 'المحفظة غير موجودة')
   revalidatePath('/settings')
   revalidatePath('/dashboard')
+  return ok()
 }
 
 // ── Danger zone: wipe the user's financial data ─────────────
 // Keeps the account, profile name, wallets (balances → 0) and custom categories.
-// Each step is checked so a failure stops the reset and is reported, rather
-// than silently leaving the data half-deleted with a "success" message.
-// Order: transactions first (they reference wallets/categories).
-export async function resetUserData(): Promise<{ success: true; userId: string }> {
-  const supabase = await createServerSupabaseClient()
-  const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
+// Atomic: the reset_user_data RPC (migration 013) runs every delete/update in
+// ONE database transaction, so a failure never leaves the data half-deleted.
 
-  for (const table of ['transactions', 'gold_purchases', 'budget_limits', 'savings_goals', 'recurring_expenses'] as const) {
-    const { error } = await supabase.from(table).delete().eq('user_id', user.id)
-    if (error) throw new Error(`${table}: ${error.message}`)
+const FUNCTION_NOT_FOUND = 'PGRST202'   // PostgREST: RPC missing (migration 013 not run yet)
+
+export async function resetUserData(): Promise<ActionResult<{ userId: string }>> {
+  const user = await getAuthUser()
+  if (!user) return notAuthenticated()
+
+  const supabase = await createServerSupabaseClient()
+  const { error } = await supabase.rpc('reset_user_data', { p_user_id: user.id })
+
+  if (error?.code === FUNCTION_NOT_FOUND) {
+    // Until migration 013 is applied: the previous step-by-step reset
+    // (transactions first — they reference wallets/categories).
+    log('warn', 'resetUserData', 'reset_user_data missing — run migration 013; using non-atomic reset')
+    for (const table of ['transactions', 'gold_purchases', 'budget_limits', 'savings_goals', 'recurring_expenses'] as const) {
+      const { error: delErr } = await supabase.from(table).delete().eq('user_id', user.id)
+      if (delErr) {
+        log('error', 'resetUserData', `delete ${table} failed`, delErr)
+        return unknownError()
+      }
+    }
+    const { error: wErr } = await supabase.from('wallets').update({ balance: 0 }).eq('user_id', user.id)
+    const { error: pErr } = wErr ? { error: null } : await supabase.from('profiles').update({ salary_iqd: 0 }).eq('id', user.id)
+    if (wErr || pErr) {
+      log('error', 'resetUserData', 'wallet/profile reset failed', wErr ?? pErr)
+      return unknownError()
+    }
+  } else if (error) {
+    log('error', 'resetUserData', 'rpc failed', error)
+    return fail(ERROR_CODES.UNKNOWN, 'حدث خطأ أثناء إعادة التعيين')
   }
 
-  const { error: wErr } = await supabase.from('wallets').update({ balance: 0 }).eq('user_id', user.id)
-  if (wErr) throw new Error(`wallets: ${wErr.message}`)
-
-  const { error: pErr } = await supabase.from('profiles').update({ salary_iqd: 0 }).eq('id', user.id)
-  if (pErr) throw new Error(`profiles: ${pErr.message}`)
-
   revalidatePath('/', 'layout')
-  return { success: true, userId: user.id }
+  return ok({ userId: user.id })
 }

@@ -4,9 +4,12 @@ import { createClient as createServerSupabaseClient } from '@/lib/supabase/serve
 import { getAuthUser } from '@/lib/supabase/getUser'
 import { refreshGoldPriceCache } from '@/lib/gold-price'
 import { revalidatePath } from 'next/cache'
-import { calculateGoldPriceIQD } from '@/lib/utils'
+import { calculateGoldPriceIQD, roundMoney } from '@/lib/utils'
 import { DEFAULT_USD_TO_IQD, DEFAULT_GOLD_LOCAL_PREMIUM } from '@/lib/constants'
 import type { GoldPageData, GoldPurchase } from '@/types/gold'
+import { type ActionResult, ok, fail, notAuthenticated, unknownError, ERROR_CODES } from '@/lib/action-result'
+import { AddGoldPurchaseSchema, firstIssue } from '@/lib/validators'
+import { log } from '@/lib/logger'
 
 // Adapted to the Part 1 schema (supabase/schema.sql):
 //   gold_purchases:   quantity_mithqal, purchase_price_iqd (per mithqal),
@@ -71,9 +74,9 @@ export async function getGoldPageData(): Promise<GoldPageData> {
     : 0
 
   const totalMithqal = purchases.reduce((s, p) => s + p.quantity_mithqal, 0)
-  const totalCost    = purchases.reduce((s, p) => s + p.purchase_price_iqd, 0)
-  const currentValue = totalMithqal * pricePerMithqal
-  const profitLoss   = currentValue - totalCost
+  const totalCost    = roundMoney(purchases.reduce((s, p) => s + p.purchase_price_iqd, 0))
+  const currentValue = roundMoney(totalMithqal * pricePerMithqal)
+  const profitLoss   = roundMoney(currentValue - totalCost)
   const profitLossPct = totalCost > 0 ? (profitLoss / totalCost) * 100 : 0
 
   return {
@@ -88,16 +91,20 @@ export async function getGoldPageData(): Promise<GoldPageData> {
   }
 }
 
-export async function addGoldPurchase(input: {
+export async function addGoldPurchase(rawInput: {
   quantity_mithqal: number
   purchase_price_iqd: number   // total paid, IQD
   purchase_date: string        // YYYY-MM-DD
   notes?: string
-}) {
-  const supabase = await createServerSupabaseClient()
+}): Promise<ActionResult> {
   const user = await getAuthUser()
-  if (!user) throw new Error('Not authenticated')
+  if (!user) return notAuthenticated()
 
+  const parsed = AddGoldPurchaseSchema.safeParse(rawInput)
+  if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
+  const input = parsed.data
+
+  const supabase = await createServerSupabaseClient()
   const perMithqal = Math.round((input.purchase_price_iqd / input.quantity_mithqal) * 100) / 100
 
   const { error } = await supabase.from('gold_purchases').insert({
@@ -106,12 +113,16 @@ export async function addGoldPurchase(input: {
     purchase_price_iqd: perMithqal,
     total_paid_iqd:     input.purchase_price_iqd,
     purchased_at:       input.purchase_date,
-    note:               input.notes ?? null,
+    note:               input.notes?.trim() || null,
   })
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    log('error', 'addGoldPurchase', 'insert failed', error)
+    return unknownError()
+  }
   revalidatePath('/gold')
   revalidatePath('/dashboard')
+  return ok()
 }
 
 export async function deleteGoldPurchase(id: string) {

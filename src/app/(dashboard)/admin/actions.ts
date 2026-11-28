@@ -5,6 +5,8 @@ import { getAuthUser } from '@/lib/supabase/getUser'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import type { AdminUser } from '@/types/admin'
+import { type ActionResult, ok, fail, unknownError, ERROR_CODES } from '@/lib/action-result'
+import { log } from '@/lib/logger'
 
 async function requireAdmin() {
   const supabase = await createServerSupabaseClient()
@@ -71,22 +73,50 @@ export async function getAdminPageData() {
   }
 }
 
-export async function setUserRole(targetUserId: string, role: 'admin' | 'user') {
-  const { user } = await requireAdmin()
+export async function setUserRole(targetUserId: string, role: 'admin' | 'user'): Promise<ActionResult> {
+  let admin: Awaited<ReturnType<typeof requireAdmin>>
+  try {
+    admin = await requireAdmin()
+  } catch {
+    return fail(ERROR_CODES.NOT_AUTHENTICATED, 'غير مصرح — مسؤولون فقط')
+  }
+  const { supabase, user } = admin
 
   // Server actions are public endpoints — validate input at runtime
-  if (role !== 'admin' && role !== 'user') throw new Error('Invalid role')
+  if (role !== 'admin' && role !== 'user') return fail(ERROR_CODES.VALIDATION_ERROR, 'بيانات غير صالحة')
+  if (!/^[0-9a-f-]{36}$/i.test(targetUserId)) return fail(ERROR_CODES.VALIDATION_ERROR, 'معرّف غير صالح')
   if (targetUserId === user.id && role !== 'admin') {
-    throw new Error('لا يمكنك إزالة صلاحية المسؤول عن حسابك')
+    return fail(ERROR_CODES.VALIDATION_ERROR, 'لا يمكنك إزالة صلاحية المسؤول عن حسابك')
   }
 
   const supabaseAdmin = createAdminClient()
+
+  const { data: before } = await supabaseAdmin
+    .from('profiles')
+    .select('role')
+    .eq('id', targetUserId)
+    .maybeSingle()
+  if (!before) return fail(ERROR_CODES.NOT_FOUND, 'المستخدم غير موجود')
 
   const { error } = await supabaseAdmin
     .from('profiles')
     .update({ role })
     .eq('id', targetUserId)
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    log('error', 'setUserRole', 'update failed', error)
+    return unknownError()
+  }
+
+  // Audit trail (migration 012). Called with the ADMIN's own session so the
+  // database records who did it (auth.uid()); the service-role client has no user.
+  const { error: auditErr } = await supabase.rpc('log_admin_action', {
+    p_action:         'SET_USER_ROLE',
+    p_target_user_id: targetUserId,
+    p_details:        { from_role: before.role, to_role: role },
+  })
+  if (auditErr) log('error', 'setUserRole', 'audit log write failed (run migration 012?)', auditErr)
+
   revalidatePath('/admin')
+  return ok()
 }

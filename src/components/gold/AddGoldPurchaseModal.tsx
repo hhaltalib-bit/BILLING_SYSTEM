@@ -56,12 +56,13 @@ export function AddGoldPurchaseModal({ onClose }: Props) {
 
     startTransition(async () => {
       try {
-        await addGoldPurchase({
+        const result = await addGoldPurchase({
           quantity_mithqal:   q,
           purchase_price_iqd: p,
           purchase_date:      date,
           notes:              notes || undefined,
         })
+        if (!result.ok) { setError(t(result.message)); return }
         onClose()
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))

@@ -212,11 +212,6 @@ html[data-privacy="true"] [data-sensitive]:hover {
   .forecast-card {
     grid-column: span 1 !important;
   }
-
-  /* Charts */
-  .recharts-wrapper {
-    width: 100% !important;
-  }
 }
 
 @media (max-width: 480px) {

@@ -50,7 +50,10 @@ export function WelcomeSetupModal({ onComplete }: Props) {
       // Save each wallet balance (empty / 0 → leave at 0)
       for (const w of wallets) {
         const val = Number(balances[w.id] || 0)
-        if (val > 0) await updateWalletBalance(w.id, val)
+        if (val > 0) {
+          const result = await updateWalletBalance(w.id, val)
+          if (!result.ok) { setError(t(result.message)); return }
+        }
       }
       // Initial setup is not a salary payment: update the profile only,
       // without creating an income transaction or touching wallet balances.

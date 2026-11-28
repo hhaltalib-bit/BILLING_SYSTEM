@@ -38,12 +38,12 @@ export function EditTransactionModal({ transaction: tx, categories, onClose, onS
         category_id: tx.type === 'transfer' ? null : (categoryId || null),
         date,
       })
-      if (result.success) {
+      if (result.ok) {
         onSaved()
         onClose()
         return
       }
-      setError(t(result.error || 'حدث خطأ'))
+      setError(t(result.message))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }

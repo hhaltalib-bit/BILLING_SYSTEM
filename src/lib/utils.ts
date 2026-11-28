@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { GOLD_TROY_OZ_TO_GRAMS, GOLD_MITHQAL_TO_GRAMS } from './constants'
 
 // Tailwind class merger
 export function cn(...inputs: ClassValue[]) {
@@ -61,8 +62,8 @@ export function calculateGoldPriceIQD(
   usdToIqd: number,
   localPremiumPercent: number
 ): number {
-  const gramUsd     = xauUsd / 31.1035
-  const mithqalUsd  = gramUsd * 4.68
+  const gramUsd     = xauUsd / GOLD_TROY_OZ_TO_GRAMS
+  const mithqalUsd  = gramUsd * GOLD_MITHQAL_TO_GRAMS
   const mithqalIqd  = mithqalUsd * usdToIqd
   const withPremium = mithqalIqd * (1 + localPremiumPercent / 100)
   return Math.round(withPremium)
@@ -102,4 +103,10 @@ export function formatMonth(monthISO: string, lang: NumLang = 'ar'): string {
 // Clamp a value between min and max
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
+}
+
+/** Round a money amount to 2 decimals (matches PostgreSQL round(v, 2) for
+ *  NUMERIC(15,2) columns; avoids float noise like 0.1 + 0.2 = 0.30000000000000004). */
+export function roundMoney(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100
 }

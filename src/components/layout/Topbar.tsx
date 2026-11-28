@@ -129,7 +129,7 @@ export function Topbar({ onAddTransaction, onAddSalary }: TopbarProps) {
         const txId = res.transactionId
         showUndoToast(`✅ ${tr('تم إضافة راتب شهر')} ${formatMonth(res.budgetMonth, lang)}`, async () => {
           const r = await deleteTransaction(txId)
-          if (!r.success) throw new Error(tr(r.error ?? 'حدث خطأ'))
+          if (!r.ok) throw new Error(tr(r.message))
         })
         notifyChanged()
       }

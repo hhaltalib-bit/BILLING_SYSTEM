@@ -1,8 +1,8 @@
 // Budget-month rules shared by server actions (pure functions, no I/O).
 // Mirrors public.budget_month_for() in supabase/migrations/005_budget_month.sql.
 
-/** A salary paid on or after this day of month N belongs to month N+1's budget. */
-export const SALARY_CUTOFF_DAY = 25
+import { SALARY_CUTOFF_DAY } from './constants'
+export { SALARY_CUTOFF_DAY }
 
 /** Users' local calendar day (Iraq), as YYYY-MM-DD. */
 export function todayISO(): string {

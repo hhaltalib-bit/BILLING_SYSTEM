@@ -30,18 +30,19 @@ export function DeleteTransactionModal({ transaction: tx, onClose, onDeleted }: 
     setError('')
     try {
       const result = await deleteTransaction(tx.id)
-      if (result.success) {
-        const snapshot = result.deleted
-        // Undo = put the exact row back (same id/date; trigger re-applies its balance effect)
-        showUndoToast(t('تم حذف الحركة ✓'), snapshot && (async () => {
-          const r = await restoreTransaction(snapshot)
-          if (!r.success) throw new Error(t(r.error ?? 'حدث خطأ'))
-        }))
+      if (result.ok) {
+        const { undoId } = result.data
+        // Undo = the server re-inserts the copy it kept (same id/date; the
+        // trigger re-applies its balance effect). No undo id → no Undo button.
+        showUndoToast(t('تم حذف الحركة ✓'), undoId ? (async () => {
+          const r = await restoreTransaction(undoId)
+          if (!r.ok) throw new Error(t(r.message))
+        }) : undefined)
         onDeleted()
         onClose()
         return
       }
-      setError(t(result.error || 'حدث خطأ'))
+      setError(t(result.message))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }

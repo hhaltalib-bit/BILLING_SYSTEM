@@ -32,7 +32,8 @@ export function SavingsGoalCard({ goal, onChanged }: Props) {
     const amt = parseFloat(addAmount)
     if (!amt || amt <= 0) return
     startTransition(async () => {
-      await addToSavingsGoal(goal.id, amt)
+      const result = await addToSavingsGoal(goal.id, amt)
+      if (!result.ok) { alert(t(result.message)); return }
       setAddAmount('')
       setShowAdd(false)
       onChanged?.()

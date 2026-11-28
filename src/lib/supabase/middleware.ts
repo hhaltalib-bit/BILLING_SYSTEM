@@ -29,6 +29,15 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
+  // Not authenticated API call → 401 JSON (a redirect to the login HTML page
+  // is useless to a fetch() caller). /api/auth/* is the login callback itself.
+  if (!user && pathname.startsWith('/api/') && !pathname.startsWith('/api/auth')) {
+    return NextResponse.json(
+      { error: 'Unauthorized', code: 'NOT_AUTHENTICATED' },
+      { status: 401 }
+    )
+  }
+
   // Not authenticated → redirect to login (except auth routes)
   if (!user && !pathname.startsWith('/login') && !pathname.startsWith('/api/auth')) {
     const url = request.nextUrl.clone()

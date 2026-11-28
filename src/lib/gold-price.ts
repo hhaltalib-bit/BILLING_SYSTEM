@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 
+const FETCH_TIMEOUT_MS = 5000
+
 /**
  * Gold spot price (USD per troy oz) from metals.dev, cached in the single
  * `gold_price_cache` row (id = 1). Server only.
@@ -32,10 +34,22 @@ export async function refreshGoldPriceCache(
   const apiKey = process.env.METALS_DEV_API_KEY
   if (!apiKey) throw new Error('METALS_DEV_API_KEY is not set')
 
-  const res = await fetch(
-    `https://api.metals.dev/v1/latest?api_key=${encodeURIComponent(apiKey)}&currency=USD&unit=toz`,
-    { cache: 'no-store', headers: { Accept: 'application/json' } }
-  )
+  // 5 s timeout: a hanging upstream must not hold the request open until the
+  // platform's function timeout. On timeout this throws like any other failure,
+  // so the cache is left untouched and callers fall back to the cached price
+  // (the API route answers 502; the gold page keeps showing the cached value).
+  let res: Response
+  try {
+    res = await fetch(
+      `https://api.metals.dev/v1/latest?api_key=${encodeURIComponent(apiKey)}&currency=USD&unit=toz`,
+      { cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+    )
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error(`metals.dev: no response within ${FETCH_TIMEOUT_MS / 1000}s`)
+    }
+    throw err
+  }
   const json = await res.json().catch(() => null)
   const price = Number(json?.metals?.gold)
 
