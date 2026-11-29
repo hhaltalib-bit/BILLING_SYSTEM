@@ -8,6 +8,7 @@ import { RecentTransactions } from '@/components/dashboard/RecentTransactions'
 import { ForecastCard }       from '@/components/dashboard/ForecastCard'
 import { MonthSummaryCard }   from '@/components/dashboard/MonthSummaryCard'
 import { InsightCard }        from '@/components/dashboard/InsightCard'
+import { InsightsRow }        from '@/components/dashboard/InsightsRow'
 import { RealtimeProvider }   from '@/components/dashboard/RealtimeProvider'
 import { T }                  from '@/components/ui/T'
 import { InfoTooltip }        from '@/components/ui/InfoTooltip'
@@ -38,6 +39,9 @@ export default async function DashboardPage() {
             <WalletCard key={wallet.id} wallet={wallet} />
           ))}
         </div>
+
+        {/* Insights: spending-free days + savings rate */}
+        <InsightsRow insights={data.insights} />
 
         {/* Net Worth + Gold */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

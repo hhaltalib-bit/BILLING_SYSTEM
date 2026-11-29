@@ -89,14 +89,20 @@ const TX_SELECT = `
   to_wallet:wallets!transactions_wallet_to_id_fkey(type)
 `
 
-async function loadTransactions(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, userId: string): Promise<Transaction[]> {
-  const { data: txData, error } = await supabase
+async function loadTransactions(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  userId: string,
+  range?: { from: string; to: string },   // inclusive YYYY-MM-DD; no row limit when set
+): Promise<Transaction[]> {
+  let query = supabase
     .from('transactions')
     .select(TX_SELECT)
     .eq('user_id', userId)
+  if (range) query = query.gte('date', range.from).lte('date', range.to)
+  const { data: txData, error } = await query
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(TRANSACTION_FETCH_LIMIT)
+    .limit(range ? 10_000 : TRANSACTION_FETCH_LIMIT)
   if (error) throw new Error(error.message)
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase nested joins have complex inferred types
@@ -138,6 +144,29 @@ export async function getTransactionsPageData() {
     loadTransactions(supabase, user.id),
   ])
   return { wallets, categories, transactions }
+}
+
+/** Everything the monthly PDF needs: all of the month's transactions (not the
+ *  list's TRANSACTION_FETCH_LIMIT window) and the current USD→IQD rate. */
+export async function getMonthExportData(month: string): Promise<ActionResult<{ transactions: Transaction[]; usdToIqd: number }>> {
+  const user = await getAuthUser()
+  if (!user) return notAuthenticated()
+  const match = /^(\d{4})-(\d{2})$/.exec(month)
+  const mm = match ? Number(match[2]) : 0
+  if (!match || mm < 1 || mm > 12) return fail(ERROR_CODES.VALIDATION_ERROR, 'تاريخ غير صالح')
+
+  const lastDay = new Date(Date.UTC(Number(match[1]), mm, 0)).getUTCDate()
+  const supabase = await createServerSupabaseClient()
+  try {
+    const [transactions, { data: settings }] = await Promise.all([
+      loadTransactions(supabase, user.id, { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` }),
+      supabase.from('system_settings').select('usd_to_iqd').eq('id', 1).maybeSingle(),
+    ])
+    return ok({ transactions, usdToIqd: Number(settings?.usd_to_iqd ?? 0) || DEFAULT_USD_TO_IQD })
+  } catch (err) {
+    log('error', 'getMonthExportData', 'load failed', err)
+    return unknownError()
+  }
 }
 
 // ── Add Transaction ──────────────────────────────────────────
@@ -350,19 +379,25 @@ export async function restoreTransaction(undoId: string): Promise<ActionResult> 
 }
 
 // ── Update Transaction ───────────────────────────────────────
-// Only note, category and date are editable (amount / wallet / type are not):
-// the trigger skips balance work for edits that do not touch money fields.
+// Every field is editable. The balance trigger (migration 004) reverses the
+// old row's wallet effect and applies the new one in the same statement, and
+// the budget-month trigger (005) re-derives budget_month when the date changes.
 
 export interface UpdateTransactionInput {
-  note:        string | null   // null / '' clears the note
-  category_id: string | null   // null clears the category
-  date:        string          // YYYY-MM-DD
+  type:          TxType
+  amount:        number
+  currency:      Currency
+  wallet_id:     string          // income: wallet it goes into; else wallet it leaves
+  to_wallet_id?: string | null   // transfer only
+  note?:         string | null   // null / '' clears the note
+  category_id?:  string | null   // null clears the category
+  date:          string          // YYYY-MM-DD
 }
 
-export async function updateTransaction(id: string, rawInput: UpdateTransactionInput): Promise<ActionResult> {
+export async function updateTransaction(transactionId: string, rawInput: UpdateTransactionInput): Promise<ActionResult<{ id: string }>> {
   const user = await getAuthUser()
   if (!user) return notAuthenticated()
-  if (!UUID_RE.test(id)) return fail(ERROR_CODES.VALIDATION_ERROR, 'معرّف غير صالح')
+  if (!UUID_RE.test(transactionId)) return fail(ERROR_CODES.VALIDATION_ERROR, 'معرّف غير صالح')
 
   const parsed = UpdateTransactionSchema.safeParse(rawInput)
   if (!parsed.success) return fail(ERROR_CODES.VALIDATION_ERROR, firstIssue(parsed.error))
@@ -370,16 +405,64 @@ export async function updateTransaction(id: string, rawInput: UpdateTransactionI
 
   const supabase = await createServerSupabaseClient()
 
-  // Category must be a global default or one of the user's own
-  if (!(await categoryVisible(supabase, user.id, input.category_id))) {
-    return fail(ERROR_CODES.NOT_FOUND, 'الفئة غير موجودة')
+  // Read the existing row first (ownership + the "before" side of the log)
+  const { data: existing, error: fetchError } = await supabase
+    .from('transactions')
+    .select('amount, currency, type, note, date, exchange_rate')
+    .eq('id', transactionId)
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (fetchError) {
+    log('error', 'updateTransaction', 'fetch failed', fetchError)
+    return unknownError()
+  }
+  if (!existing) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
+  const before = existing as { amount: number | string; currency: Currency; type: TxType; note: string | null; date: string; exchange_rate: number | string | null }
+
+  // Same wallet mapping as addTransaction
+  const walletFrom = input.type === 'income' ? null : input.wallet_id
+  const walletTo   = input.type === 'income' ? input.wallet_id
+                   : input.type === 'transfer' ? (input.to_wallet_id || null)
+                   : null
+  if (input.type === 'transfer' && !walletTo) return fail(ERROR_CODES.VALIDATION_ERROR, 'اختر محفظة الوجهة')
+  if (input.type === 'transfer' && walletFrom === walletTo) return fail(ERROR_CODES.VALIDATION_ERROR, 'اختر محفظتين مختلفتين')
+
+  const categoryId = input.type === 'transfer' ? null : (input.category_id || null)
+  const walletIds = [walletFrom, walletTo].filter((id): id is string => !!id)
+  const [{ data: owned }, categoryOk] = await Promise.all([
+    supabase.from('wallets').select('id, type').eq('user_id', user.id).in('id', walletIds),
+    categoryVisible(supabase, user.id, categoryId),
+  ])
+  if ((owned ?? []).length !== new Set(walletIds).size) return fail(ERROR_CODES.NOT_FOUND, 'المحفظة غير موجودة')
+  if (!categoryOk) return fail(ERROR_CODES.NOT_FOUND, 'الفئة غير موجودة')
+
+  // Cross-currency → keep the rate already on the row, else today's rate
+  const needsRate = (owned as { id: string; type: WalletType }[])
+    .some((w) => WALLET_META[w.type].currency !== input.currency)
+  let exchangeRate: number | null = null
+  if (needsRate) {
+    exchangeRate = Number(before.exchange_rate ?? 0) || null
+    if (!exchangeRate) {
+      const { data: settings } = await supabase.from('system_settings').select('usd_to_iqd').eq('id', 1).maybeSingle()
+      exchangeRate = Number(settings?.usd_to_iqd ?? 0) || DEFAULT_USD_TO_IQD
+    }
   }
 
   const note = input.note?.trim() ? input.note.trim() : null
   const { data: updated, error } = await supabase
     .from('transactions')
-    .update({ note, category_id: input.category_id || null, date: input.date })
-    .eq('id', id)
+    .update({
+      type:           input.type,
+      amount:         input.amount,
+      currency:       input.currency,
+      wallet_from_id: walletFrom,
+      wallet_to_id:   walletTo,
+      exchange_rate:  exchangeRate,
+      category_id:    categoryId,
+      note,
+      date:           input.date,
+    })
+    .eq('id', transactionId)
     .eq('user_id', user.id)
     .select('id')
 
@@ -389,9 +472,25 @@ export async function updateTransaction(id: string, rawInput: UpdateTransactionI
   }
   if (!updated || updated.length === 0) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
 
+  // Activity log (migration 015) — never fails the edit
+  const { error: logErr } = await supabase.from('activity_log').insert({
+    user_id:     user.id,
+    action:      'edit',
+    action_type: 'edit',
+    entity_type: 'transaction',
+    entity_id:   transactionId,
+    details: {
+      before: { amount: Number(before.amount), currency: before.currency, type: before.type, note: before.note, date: before.date },
+      after:  { amount: input.amount, currency: input.currency, type: input.type, note, date: input.date },
+    },
+    performed_at: new Date().toISOString(),
+  })
+  if (logErr) log('error', 'updateTransaction', 'activity log failed', logErr)
+
   revalidatePath('/transactions')
   revalidatePath('/dashboard')
-  return ok()
+  revalidatePath('/activity')
+  return ok({ id: transactionId })
 }
 
 // ── Categories (custom) ──────────────────────────────────────

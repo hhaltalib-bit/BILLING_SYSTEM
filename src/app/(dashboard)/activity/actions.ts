@@ -84,16 +84,25 @@ export interface DeletionDetails {
   original_date?: string
 }
 
-export interface DeletionEntry {
-  id: string
-  entity_id: string | null
-  details: DeletionDetails | null
-  performed_at: string
+export interface EditSide {
+  amount?: number
+  currency?: 'IQD' | 'USD'
+  type?: 'income' | 'expense' | 'transfer'
+  note?: string | null
+  date?: string
 }
 
-/** Transaction deletions recorded in activity_log, newest first.
+export interface EditDetails {
+  before?: EditSide
+  after?: EditSide
+}
+
+export type LogEntry =
+  | { id: string; action_type: 'delete'; entity_id: string | null; details: DeletionDetails | null; performed_at: string }
+  | { id: string; action_type: 'edit';   entity_id: string | null; details: EditDetails | null;     performed_at: string }
+/** Transaction edits and deletions recorded in activity_log, newest first.
  *  Returns [] (and logs) if the query fails — e.g. migration 015 not run yet. */
-export async function getActivityLog(): Promise<DeletionEntry[]> {
+export async function getActivityLog(): Promise<LogEntry[]> {
   const user = await getAuthUser()
   if (!user) throw new Error('Not authenticated')
 
@@ -101,9 +110,9 @@ export async function getActivityLog(): Promise<DeletionEntry[]> {
 
   const { data: deletions, error } = await supabase
     .from('activity_log')
-    .select('id, entity_id, details, performed_at')
+    .select('id, action_type, entity_id, details, performed_at')
     .eq('user_id', user.id)
-    .eq('action_type', 'delete')
+    .in('action_type', ['delete', 'edit'])
     .order('performed_at', { ascending: false })
     .limit(100)
 
@@ -112,5 +121,5 @@ export async function getActivityLog(): Promise<DeletionEntry[]> {
     return []
   }
 
-  return (deletions ?? []) as DeletionEntry[]
+  return (deletions ?? []) as LogEntry[]
 }

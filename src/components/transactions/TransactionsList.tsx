@@ -4,13 +4,14 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { TransactionRow } from './TransactionRow'
 import { DeleteTransactionModal } from './DeleteTransactionModal'
 import { EditTransactionModal } from './EditTransactionModal'
-import type { Transaction, Category } from '@/types/transaction'
+import type { Transaction, Category, Wallet } from '@/types/transaction'
 import { useT } from '@/lib/i18n'
 import { useFormatters } from '@/lib/useFormatters'
 import { TransactionFilters, EMPTY_FILTERS, applyFilters, hasActiveFilters, type FilterState } from './TransactionFilters'
 
 interface Props {
   transactions: Transaction[]
+  wallets: Wallet[]
   categories: Category[]
   /** transaction to scroll to and highlight (from the global search) */
   highlightId?: string | null
@@ -18,7 +19,7 @@ interface Props {
   highlightKey?: string
 }
 
-export function TransactionsList({ transactions, categories, highlightId = null, highlightKey = '' }: Props) {
+export function TransactionsList({ transactions, wallets, categories, highlightId = null, highlightKey = '' }: Props) {
   const t = useT()
   const fmt = useFormatters()
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS)
@@ -102,9 +103,10 @@ export function TransactionsList({ transactions, categories, highlightId = null,
       {editTarget && (
         <EditTransactionModal
           transaction={editTarget}
+          wallets={wallets}
           categories={categories}
           onClose={() => setEditTarget(null)}
-          onSaved={changed}
+          onSuccess={changed}
         />
       )}
     </div>

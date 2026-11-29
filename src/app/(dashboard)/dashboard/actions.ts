@@ -60,6 +60,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     { data: txData },
     { data: profile },
     { data: monthTxData, error: monthErr },
+    { data: expenseDaysData },
   ] = await Promise.all([
     supabase
       .from('system_settings')
@@ -102,6 +103,14 @@ export async function getDashboardData(): Promise<DashboardData> {
       .eq('user_id', user.id)
       .in('type', ['income', 'expense'])
       .in('budget_month', [prevMonthStart, thisMonthStart]),
+    // Insight: expense dates in the current calendar month up to today
+    supabase
+      .from('transactions')
+      .select('date')
+      .eq('user_id', user.id)
+      .eq('type', 'expense')
+      .gte('date', `${y}-${pad(m)}-01`)
+      .lte('date', today),
   ])
   if (monthErr) throw new Error(monthErr.message)
 
@@ -202,7 +211,23 @@ export async function getDashboardData(): Promise<DashboardData> {
     .map(([name, total]) => ({ name, total: roundMoney(total) }))
     .sort((a, b) => b.total - a.total)
 
+  // ── Insights ──────────────────────────────────────────────
+  // Spending-free days: days elapsed this calendar month (Iraq time) minus
+  // the distinct days that had at least one expense.
+  const daysWithExpense  = new Set(((expenseDaysData ?? []) as { date: string }[]).map((r) => r.date)).size
+  const spendingFreeDays = Math.max(0, d - daysWithExpense)
+  // Savings rate: same income/expense as the month summary card (budget
+  // month, USD converted at the current rate), so the two always agree.
+  const savingsRate = current.income > 0
+    ? Math.max(0, Math.round(((current.income - current.expense) / current.income) * 100))
+    : 0
+
   return {
+    insights: {
+      spendingFreeDays,
+      savingsRate,
+      totalIncomeIQD: Math.round(current.income),
+    },
     wallets,
     gold,
     recentTransactions,

@@ -1,25 +1,37 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { updateTransaction } from '@/app/(dashboard)/transactions/actions'
+import { NumericInput } from '@/components/ui/NumericInput'
+import { showUndoToast } from '@/lib/useUndoToast'
 import { useT } from '@/lib/i18n'
 import { categoryEmoji } from '@/lib/categoryIcons'
-import type { Transaction, Category } from '@/types/transaction'
+import type { Transaction, Category, Wallet, TxType, Currency } from '@/types/transaction'
 
 interface Props {
   transaction: Transaction
+  wallets: Wallet[]
   categories: Category[]
   onClose: () => void
-  onSaved: () => void
+  onSuccess: () => void
 }
 
-export function EditTransactionModal({ transaction: tx, categories, onClose, onSaved }: Props) {
+const TYPE_LABELS: Record<TxType, string> = { expense: 'صرف', income: 'دخل', transfer: 'تحويل' }
+const TYPE_COLORS: Record<TxType, string> = { expense: 'var(--accent-red)', income: 'var(--accent-green)', transfer: 'var(--accent-blue)' }
+
+export function EditTransactionModal({ transaction: tx, wallets, categories, onClose, onSuccess }: Props) {
   const t = useT()
-  const [note, setNote] = useState(tx.note ?? '')
+  const [type, setType]             = useState<TxType>(tx.type)
+  const [amount, setAmount]         = useState(String(tx.amount))
+  const [currency, setCurrency]     = useState<Currency>(tx.currency)
+  // income lands IN to_wallet; expense / transfer leave from_wallet
+  const [walletId, setWalletId]     = useState((tx.type === 'income' ? tx.to_wallet_id : tx.from_wallet_id) ?? wallets[0]?.id ?? '')
+  const [toWalletId, setToWalletId] = useState(tx.type === 'transfer' ? (tx.to_wallet_id ?? '') : '')
   const [categoryId, setCategoryId] = useState(tx.category_id ?? '')
-  const [date, setDate] = useState(tx.date)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [note, setNote]             = useState(tx.note ?? '')
+  const [date, setDate]             = useState(tx.date)
+  const [loading, setLoading]       = useState(false)
+  const [error, setError]           = useState('')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !loading) onClose() }
@@ -27,23 +39,34 @@ export function EditTransactionModal({ transaction: tx, categories, onClose, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [loading, onClose])
 
+  const filteredCats = useMemo(() => categories.filter((c) => c.type === type || c.type === 'both'), [categories, type])
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
+    const value = Number(amount)
+    if (!amount || !(value > 0)) { setError(t('أدخل مبلغاً صحيحاً')); return }
     if (!date) { setError(t('تاريخ غير صالح')); return }
+    if (type === 'transfer' && !toWalletId) { setError(t('اختر محفظة الوجهة')); return }
     setLoading(true)
     setError('')
     try {
       const result = await updateTransaction(tx.id, {
+        type,
+        amount:       value,
+        currency,
+        wallet_id:    walletId,
+        to_wallet_id: type === 'transfer' ? toWalletId : null,
+        category_id:  type === 'transfer' ? null : (categoryId || null),
         note,
-        category_id: tx.type === 'transfer' ? null : (categoryId || null),
         date,
       })
       if (result.ok) {
-        onSaved()
+        showUndoToast(t('تم تعديل الحركة بنجاح'))
+        onSuccess()
         onClose()
         return
       }
-      setError(t(result.message))
+      setError(`${t('فشل تعديل الحركة')}: ${t(result.message)}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -56,6 +79,7 @@ export function EditTransactionModal({ transaction: tx, categories, onClose, onS
     color: 'var(--text-primary)', fontSize: '15px', boxSizing: 'border-box',
   }
   const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '6px' }
+  const field: React.CSSProperties = { marginBottom: '14px' }
 
   return (
     <div
@@ -63,39 +87,95 @@ export function EditTransactionModal({ transaction: tx, categories, onClose, onS
       style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)', padding: '16px' }}
       onClick={(e) => e.target === e.currentTarget && !loading && onClose()}
     >
-      <form onSubmit={handleSave} className="card modal-card" role="dialog" aria-modal="true" aria-label={t('تعديل الحركة')} style={{ width: '100%', maxWidth: '440px' }}>
+      <form
+        onSubmit={handleSave}
+        className="card modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('تعديل الحركة')}
+        style={{ width: '100%', maxWidth: '460px', maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' }}
+      >
         <h2 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '20px', color: 'var(--text-primary)' }}>✏️ {t('تعديل الحركة')}</h2>
 
-        <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px', backgroundColor: 'var(--bg-primary)', padding: '10px 14px', borderRadius: '8px' }}>
-          ⚠️ {t('يمكن تعديل الملاحظة والفئة والتاريخ فقط. لتغيير المبلغ أو المحفظة، احذف الحركة وأضفها من جديد.')}
-        </p>
+        {/* Type */}
+        <div style={{ display: 'flex', gap: '8px', ...field }} role="group" aria-label={t('النوع')}>
+          {(['expense', 'income', 'transfer'] as TxType[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setType(k)}
+              aria-pressed={type === k}
+              style={{
+                flex: 1, padding: '8px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '13px',
+                fontWeight: type === k ? 700 : 400,
+                backgroundColor: type === k ? TYPE_COLORS[k] : 'var(--bg-primary)',
+                color: type === k ? '#fff' : 'var(--text-secondary)',
+              }}
+            >
+              {t(TYPE_LABELS[k])}
+            </button>
+          ))}
+        </div>
 
-        {tx.type !== 'transfer' && categories.length > 0 && (
-          <div style={{ marginBottom: '14px' }}>
-            <label htmlFor="edit-tx-category" style={labelStyle}>{t('الفئة')}</label>
-            <select id="edit-tx-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={inputStyle}>
-              <option value="">{t('بدون فئة')}</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{categoryEmoji(c.icon)} {t(c.name)}</option>)}
+        {/* Amount + currency */}
+        <div style={{ display: 'flex', gap: '12px', ...field }}>
+          <div style={{ flex: 1 }}>
+            <label htmlFor="edit-tx-amount" style={labelStyle}>{t('المبلغ')}</label>
+            <NumericInput id="edit-tx-amount" value={amount} onChange={setAmount} placeholder="0" style={inputStyle} required />
+          </div>
+          <div style={{ width: '90px' }}>
+            <label htmlFor="edit-tx-currency" style={labelStyle}>{t('العملة')}</label>
+            <select id="edit-tx-currency" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} style={inputStyle}>
+              <option value="IQD">IQD</option>
+              <option value="USD">USD</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Wallet */}
+        <div style={field}>
+          <label htmlFor="edit-tx-wallet" style={labelStyle}>{type === 'transfer' ? t('من محفظة') : t('المحفظة')}</label>
+          <select id="edit-tx-wallet" value={walletId} onChange={(e) => setWalletId(e.target.value)} style={inputStyle} required>
+            {wallets.map((w) => <option key={w.id} value={w.id}>{t(w.label)}</option>)}
+          </select>
+        </div>
+
+        {type === 'transfer' && (
+          <div style={field}>
+            <label htmlFor="edit-tx-to-wallet" style={labelStyle}>{t('إلى محفظة')}</label>
+            <select id="edit-tx-to-wallet" value={toWalletId} onChange={(e) => setToWalletId(e.target.value)} style={inputStyle} required>
+              <option value="">{t('— اختر —')}</option>
+              {wallets.filter((w) => w.id !== walletId).map((w) => <option key={w.id} value={w.id}>{t(w.label)}</option>)}
             </select>
           </div>
         )}
 
-        <div style={{ marginBottom: '14px' }}>
+        {/* Category (not for transfers — same rule as the Add modal) */}
+        {type !== 'transfer' && (
+          <div style={field}>
+            <label htmlFor="edit-tx-category" style={labelStyle}>{t('الفئة')}</label>
+            <select id="edit-tx-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={inputStyle}>
+              <option value="">{t('بدون فئة')}</option>
+              {filteredCats.map((c) => <option key={c.id} value={c.id}>{categoryEmoji(c.icon)} {t(c.name)}</option>)}
+            </select>
+          </div>
+        )}
+
+        <div style={field}>
           <label htmlFor="edit-tx-note" style={labelStyle}>{t('الملاحظة')}</label>
-          <input
-            id="edit-tx-note"
-            type="text"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={t('اختياري')}
-            style={inputStyle}
-          />
+          <input id="edit-tx-note" type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('اختياري')} style={inputStyle} />
         </div>
 
         <div style={{ marginBottom: '20px' }}>
           <label htmlFor="edit-tx-date" style={labelStyle}>{t('التاريخ')}</label>
           <input id="edit-tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} required />
         </div>
+
+        {tx.balance_applied && (
+          <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px', backgroundColor: 'var(--bg-primary)', padding: '10px 14px', borderRadius: '8px' }}>
+            ℹ️ {t('تغيير المبلغ أو المحفظة أو النوع يُعدّل رصيد المحافظ تلقائياً.')}
+          </p>
+        )}
 
         {error && <p role="alert" style={{ color: 'var(--accent-red)', marginBottom: '12px', fontSize: '14px' }}>{error}</p>}
 

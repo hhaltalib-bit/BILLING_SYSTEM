@@ -76,4 +76,14 @@ export interface DashboardData {
   forecast: ForecastData
   /** this month's expenses by category, largest first */
   categorySpend: CategorySpend[]
+  insights: DashboardInsights
+}
+
+export interface DashboardInsights {
+  /** days of the current calendar month so far (incl. today) with no expense */
+  spendingFreeDays: number
+  /** (income − expense) / income for this budget month, %, floored at 0 */
+  savingsRate: number
+  /** this budget month's income in IQD (0 → hide the savings-rate tile) */
+  totalIncomeIQD: number
 }

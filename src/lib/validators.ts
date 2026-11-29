@@ -24,10 +24,18 @@ export const AddTransactionSchema = z.object({
   note:           optionalText(500),
 })
 
+// Full edit. `wallet_id` is the selected wallet (income: the wallet money goes
+// INTO; expense/transfer: the wallet it leaves). No exchange_rate from the
+// client — the server decides it (a forged rate could mint money).
 export const UpdateTransactionSchema = z.object({
-  note:        optionalText(500),
-  category_id: id.optional().nullable().or(z.literal('')),
-  date:        isoDate,
+  type:         z.enum(['income', 'expense', 'transfer'], { error: 'نوع غير صالح' }),
+  amount,
+  currency,
+  wallet_id:    id,
+  to_wallet_id: id.optional().nullable().or(z.literal('')),
+  note:         optionalText(500),
+  category_id:  id.optional().nullable().or(z.literal('')),
+  date:         isoDate,
 })
 
 export const AddGoldPurchaseSchema = z.object({

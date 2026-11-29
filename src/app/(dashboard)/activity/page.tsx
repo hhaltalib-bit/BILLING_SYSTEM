@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { getActivityFeed, getActivityLog, type ActivityItem, type ActivityKind, type DeletionEntry } from './actions'
+import { getActivityFeed, getActivityLog, type ActivityItem, type ActivityKind, type LogEntry } from './actions'
 import { useT } from '@/lib/i18n'
 import { useFormatters } from '@/lib/useFormatters'
 
@@ -15,7 +15,7 @@ export default function ActivityPage() {
   const t = useT()
   const fmt = useFormatters()
   const [items, setItems] = useState<ActivityItem[]>([])
-  const [deletions, setDeletions] = useState<DeletionEntry[]>([])
+  const [logEntries, setLogEntries] = useState<LogEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -23,7 +23,7 @@ export default function ActivityPage() {
     try {
       const [feed, log] = await Promise.all([getActivityFeed(), getActivityLog()])
       setItems(feed)
-      setDeletions(log)
+      setLogEntries(log)
       setError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -106,12 +106,12 @@ export default function ActivityPage() {
         </ol>
       )}
 
-      {/* Deletion records (activity_log) — full timestamp, Baghdad time */}
+      {/* Edit + deletion records (activity_log) — full timestamp, Baghdad time */}
       {!error && (
         <section>
-          <h2 className="text-lg font-bold mb-3" style={{ color: 'var(--text-primary)' }}>🗑️ {t('عمليات الحذف')}</h2>
+          <h2 className="text-lg font-bold mb-3" style={{ color: 'var(--text-primary)' }}>📝 {t('التعديلات والحذف')}</h2>
 
-          {deletions.map((entry) => {
+          {logEntries.map((entry) => {
             const formattedDate = new Intl.DateTimeFormat(fmt.lang === 'ar' ? 'ar-IQ' : 'en-GB', {
               year: 'numeric',
               month: 'long',
@@ -122,7 +122,30 @@ export default function ActivityPage() {
               timeZone: 'Asia/Baghdad',
             }).format(new Date(entry.performed_at))
 
-            const details = entry.details
+            const isEdit = entry.action_type === 'edit'
+            let title: string
+            let summary: React.ReactNode = null
+
+            if (entry.action_type === 'edit') {
+              const before = entry.details?.before
+              const after  = entry.details?.after
+              title = t('تم تعديل حركة') + (after?.note ? ` — ${t(after.note)}` : '')
+              if (before?.amount != null && after?.amount != null) {
+                summary = (
+                  <>
+                    <span dir="ltr">{fmt.money(before.amount, before.currency ?? 'IQD')} → {fmt.money(after.amount, after.currency ?? 'IQD')}</span>
+                    {before.type && after.type && before.type !== after.type && ` · ${t(LABEL[before.type])} → ${t(LABEL[after.type])}`}
+                    {before.date && after.date && before.date !== after.date && ` · ${fmt.date(before.date)} → ${fmt.date(after.date)}`}
+                  </>
+                )
+              }
+            } else {
+              const d = entry.details
+              title = t('تم حذف حركة') + (d?.description ? ` — ${t(d.description)}` : '')
+              if (d?.amount != null) {
+                summary = <>{fmt.money(d.amount, d.currency ?? 'IQD')}{d.type && LABEL[d.type] && ` · ${t(LABEL[d.type])}`}</>
+              }
+            }
 
             return (
               <div
@@ -135,21 +158,19 @@ export default function ActivityPage() {
                   backgroundColor: 'var(--bg-secondary)',
                   borderRadius: '12px',
                   marginBottom: '8px',
-                  borderRight: '3px solid var(--accent-red)',
+                  borderInlineStart: `3px solid ${isEdit ? 'var(--accent-blue)' : 'var(--accent-red)'}`,
                 }}
               >
-                <span style={{ fontSize: '20px', marginTop: '2px' }} aria-hidden="true">🗑️</span>
+                <span style={{ fontSize: '20px', marginTop: '2px' }} aria-hidden="true">{isEdit ? '✏️' : '🗑️'}</span>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)', marginBottom: '4px', overflowWrap: 'anywhere' }}>
-                    {t('تم حذف حركة')}
-                    {details?.description ? ` — ${t(details.description)}` : ''}
+                    {title}
                   </div>
 
-                  {details?.amount != null && (
+                  {summary && (
                     <div data-sensitive style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                      {fmt.money(details.amount, details.currency ?? 'IQD')}
-                      {details.type && LABEL[details.type] && ` · ${t(LABEL[details.type])}`}
+                      {summary}
                     </div>
                   )}
 
@@ -162,9 +183,9 @@ export default function ActivityPage() {
             )
           })}
 
-          {deletions.length === 0 && (
+          {logEntries.length === 0 && (
             <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '32px', fontSize: '14px' }}>
-              {t('لا توجد عمليات حذف مسجّلة')}
+              {t('لا توجد تعديلات أو عمليات حذف مسجّلة')}
             </div>
           )}
         </section>
