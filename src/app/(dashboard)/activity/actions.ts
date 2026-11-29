@@ -4,8 +4,8 @@ import { createClient as createServerSupabaseClient } from '@/lib/supabase/serve
 import { getAuthUser } from '@/lib/supabase/getUser'
 
 // Activity feed = transactions + gold purchases, newest first by created_at
-// (when the entry was recorded). The activity_log table exists in the schema
-// but nothing writes to it, so the feed is built from the source tables.
+// (when the entry was recorded). Deleted transactions no longer exist in the
+// source tables, so deletions come from activity_log (migration 015).
 
 export type ActivityKind = 'income' | 'expense' | 'transfer' | 'gold'
 
@@ -74,4 +74,43 @@ export async function getActivityFeed(): Promise<ActivityItem[]> {
   return [...tx, ...gold]
     .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
     .slice(0, LIMIT)
+}
+
+export interface DeletionDetails {
+  amount?: number
+  currency?: 'IQD' | 'USD'
+  type?: 'income' | 'expense' | 'transfer'
+  description?: string | null
+  original_date?: string
+}
+
+export interface DeletionEntry {
+  id: string
+  entity_id: string | null
+  details: DeletionDetails | null
+  performed_at: string
+}
+
+/** Transaction deletions recorded in activity_log, newest first.
+ *  Returns [] (and logs) if the query fails — e.g. migration 015 not run yet. */
+export async function getActivityLog(): Promise<DeletionEntry[]> {
+  const user = await getAuthUser()
+  if (!user) throw new Error('Not authenticated')
+
+  const supabase = await createServerSupabaseClient()
+
+  const { data: deletions, error } = await supabase
+    .from('activity_log')
+    .select('id, entity_id, details, performed_at')
+    .eq('user_id', user.id)
+    .eq('action_type', 'delete')
+    .order('performed_at', { ascending: false })
+    .limit(100)
+
+  if (error) {
+    console.error('[getActivityLog]', error)
+    return []
+  }
+
+  return (deletions ?? []) as DeletionEntry[]
 }

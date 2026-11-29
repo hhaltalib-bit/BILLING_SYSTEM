@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { getActivityFeed, type ActivityItem, type ActivityKind } from './actions'
+import { getActivityFeed, getActivityLog, type ActivityItem, type ActivityKind, type DeletionEntry } from './actions'
 import { useT } from '@/lib/i18n'
 import { useFormatters } from '@/lib/useFormatters'
 
@@ -15,12 +15,15 @@ export default function ActivityPage() {
   const t = useT()
   const fmt = useFormatters()
   const [items, setItems] = useState<ActivityItem[]>([])
+  const [deletions, setDeletions] = useState<DeletionEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
-      setItems(await getActivityFeed())
+      const [feed, log] = await Promise.all([getActivityFeed(), getActivityLog()])
+      setItems(feed)
+      setDeletions(log)
       setError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -101,6 +104,70 @@ export default function ActivityPage() {
             )
           })}
         </ol>
+      )}
+
+      {/* Deletion records (activity_log) — full timestamp, Baghdad time */}
+      {!error && (
+        <section>
+          <h2 className="text-lg font-bold mb-3" style={{ color: 'var(--text-primary)' }}>🗑️ {t('عمليات الحذف')}</h2>
+
+          {deletions.map((entry) => {
+            const formattedDate = new Intl.DateTimeFormat(fmt.lang === 'ar' ? 'ar-IQ' : 'en-GB', {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              timeZone: 'Asia/Baghdad',
+            }).format(new Date(entry.performed_at))
+
+            const details = entry.details
+
+            return (
+              <div
+                key={entry.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                  padding: '14px 16px',
+                  backgroundColor: 'var(--bg-secondary)',
+                  borderRadius: '12px',
+                  marginBottom: '8px',
+                  borderRight: '3px solid var(--accent-red)',
+                }}
+              >
+                <span style={{ fontSize: '20px', marginTop: '2px' }} aria-hidden="true">🗑️</span>
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)', marginBottom: '4px', overflowWrap: 'anywhere' }}>
+                    {t('تم حذف حركة')}
+                    {details?.description ? ` — ${t(details.description)}` : ''}
+                  </div>
+
+                  {details?.amount != null && (
+                    <div data-sensitive style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                      {fmt.money(details.amount, details.currency ?? 'IQD')}
+                      {details.type && LABEL[details.type] && ` · ${t(LABEL[details.type])}`}
+                    </div>
+                  )}
+
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                    <span aria-hidden="true">🕐</span>
+                    <time dateTime={entry.performed_at}>{formattedDate}</time>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+
+          {deletions.length === 0 && (
+            <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '32px', fontSize: '14px' }}>
+              {t('لا توجد عمليات حذف مسجّلة')}
+            </div>
+          )}
+        </section>
       )}
     </div>
   )

@@ -250,6 +250,15 @@ export async function deleteTransaction(id: string): Promise<ActionResult<{ undo
 
   const supabase = await createServerSupabaseClient()
 
+  // Snapshot for the activity log, read before the row disappears.
+  // Any transaction of the user's can be deleted — no date / balance filter.
+  const { data: snapshot } = await supabase
+    .from('transactions')
+    .select('amount, currency, type, note, date, created_at, categories(name_ar)')
+    .eq('id', id)
+    .eq('user_id', user.id)
+    .maybeSingle()
+
   const { data: undoId, error } = await supabase.rpc('delete_transaction_with_undo', { p_transaction_id: id })
 
   if (error?.code === FUNCTION_NOT_FOUND) {
@@ -266,8 +275,10 @@ export async function deleteTransaction(id: string): Promise<ActionResult<{ undo
       return unknownError()
     }
     if (!deleted || deleted.length === 0) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
+    await logDeletion(supabase, user.id, id, snapshot as DeletedTxSnapshot | null)
     revalidatePath('/transactions')
     revalidatePath('/dashboard')
+    revalidatePath('/activity')
     return ok({ undoId: null })
   }
   if (error) {
@@ -276,9 +287,42 @@ export async function deleteTransaction(id: string): Promise<ActionResult<{ undo
   }
   if (!undoId) return fail(ERROR_CODES.NOT_FOUND, 'المعاملة غير موجودة')
 
+  await logDeletion(supabase, user.id, id, snapshot as DeletedTxSnapshot | null)
   revalidatePath('/transactions')
   revalidatePath('/dashboard')
+  revalidatePath('/activity')
   return ok({ undoId: undoId as string })
+}
+
+type DeletedTxSnapshot = {
+  amount: number | string
+  currency: Currency
+  type: TxType
+  note: string | null
+  date: string | null
+  created_at: string
+  categories: { name_ar: string } | null
+}
+
+/** Record a deletion in activity_log (migration 015). Never fails the delete —
+ *  the row is already gone, so a logging error is only reported. */
+async function logDeletion(supabase: SupabaseServer, userId: string, transactionId: string, tx: DeletedTxSnapshot | null) {
+  const { error } = await supabase.from('activity_log').insert({
+    user_id:     userId,
+    action:      'delete',
+    action_type: 'delete',
+    entity_type: 'transaction',
+    entity_id:   transactionId,
+    details: tx ? {
+      amount:        Number(tx.amount),
+      currency:      tx.currency,
+      type:          tx.type,
+      description:   tx.note ?? tx.categories?.name_ar ?? null,
+      original_date: tx.date ?? tx.created_at,
+    } : null,
+    performed_at: new Date().toISOString(),
+  })
+  if (error) log('error', 'deleteTransaction', 'activity log failed', error)
 }
 
 // ── Restore (Undo delete) ────────────────────────────────────
