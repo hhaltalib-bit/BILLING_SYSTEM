@@ -6,7 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation'
 import { ROUTES } from '@/lib/constants'
 import {
   LayoutDashboard, ArrowLeftRight, BarChart3, PieChart,
-  Target, RefreshCw, Gem, ScrollText, Settings, ShieldCheck,
+  Target, RefreshCw, Gem, ScrollText, Settings, ShieldCheck, Handshake,
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { key: 'recurring',   icon: RefreshCw,        href: ROUTES.recurring    },
   { key: 'gold',        icon: Gem,              href: ROUTES.gold         },
   { key: 'activity',    icon: ScrollText,       href: ROUTES.activity     },
+  { key: 'debts',       icon: Handshake,        href: ROUTES.debts        },
   { key: 'settings',    icon: Settings,         href: ROUTES.settings     },
 ] as const
 

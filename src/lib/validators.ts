@@ -69,6 +69,22 @@ export const WalletBalanceSchema = z.object({
   balance:   z.number({ error: 'رصيد غير صالح' }).min(-MAX_AMOUNT).max(MAX_AMOUNT, 'رصيد غير صالح'),
 })
 
+export const AddDebtSchema = z.object({
+  type:        z.enum(['lent', 'borrowed'], { error: 'نوع غير صالح' }),
+  person_name: z.string().trim().min(1, 'أدخل اسم الشخص').max(100, 'الاسم طويل جداً'),
+  amount,
+  currency,
+  note:        optionalText(500),
+})
+
+export const AddDebtPaymentSchema = z.object({
+  debt_id:   id,
+  amount,
+  currency,
+  wallet_id: id.optional().nullable().or(z.literal('')),
+  note:      optionalText(500),
+})
+
 /** First validation message, for the UI. */
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? 'بيانات غير صالحة'

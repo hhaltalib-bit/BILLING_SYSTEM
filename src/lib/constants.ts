@@ -19,6 +19,7 @@ export const ROUTES = {
   recurring:    '/recurring',
   gold:         '/gold',
   activity:     '/activity',
+  debts:        '/debts',
   settings:     '/settings',
   admin:        '/admin',
 } as const
