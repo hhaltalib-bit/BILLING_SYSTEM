@@ -103,14 +103,15 @@ export async function getDashboardData(): Promise<DashboardData> {
       .eq('user_id', user.id)
       .in('type', ['income', 'expense'])
       .in('budget_month', [prevMonthStart, thisMonthStart]),
-    // Insight: expense dates in the current calendar month up to today
+    // Expenses in the current calendar month (by date, Iraq time): feeds the
+    // spending-free-days insight and the "cash spent" card.
     supabase
       .from('transactions')
-      .select('date')
+      .select('date, amount, wallet_from_id')
       .eq('user_id', user.id)
       .eq('type', 'expense')
-      .gte('date', `${y}-${pad(m)}-01`)
-      .lte('date', today),
+      .gte('date', thisMonthStart)
+      .lt('date', addMonths(thisMonthStart, 1)),
   ])
   if (monthErr) throw new Error(monthErr.message)
 
@@ -214,12 +215,21 @@ export async function getDashboardData(): Promise<DashboardData> {
   // ── Insights ──────────────────────────────────────────────
   // Spending-free days: days elapsed this calendar month (Iraq time) minus
   // the distinct days that had at least one expense.
-  const daysWithExpense  = new Set(((expenseDaysData ?? []) as { date: string }[]).map((r) => r.date)).size
+  type ExpenseDayRow = { date: string; amount: number | string; wallet_from_id: string | null }
+  const monthExpenses    = (expenseDaysData ?? []) as ExpenseDayRow[]
+  const daysWithExpense  = new Set(monthExpenses.filter((r) => r.date <= today).map((r) => r.date)).size
   const spendingFreeDays = Math.max(0, d - daysWithExpense)
   // Savings rate: same income/expense as the month summary card (budget
   // month, USD converted at the current rate), so the two always agree.
   const savingsRate = current.income > 0
     ? Math.max(0, Math.round(((current.income - current.expense) / current.income) * 100))
+    : 0
+
+  // Cash spent: expenses paid from the كاش IQD wallet this calendar month.
+  // That wallet is IQD-only, so amounts need no conversion.
+  const cashIqdWalletId = wallets.find((w) => w.wallet_type === 'cash_iqd')?.id
+  const cashSpentThisMonth = cashIqdWalletId
+    ? roundMoney(monthExpenses.filter((r) => r.wallet_from_id === cashIqdWalletId).reduce((s, r) => s + Number(r.amount), 0))
     : 0
 
   return {
@@ -234,6 +244,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     netWorthIQD,
     salaryAmount,
     month: { current, previous },
+    cashSpentThisMonth,
     forecast: {
       dailyRate,
       projectedTotalSpend,

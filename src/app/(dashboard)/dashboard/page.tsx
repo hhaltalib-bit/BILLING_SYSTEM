@@ -62,9 +62,10 @@ export default async function DashboardPage() {
         {/* This month vs last month */}
         <MonthSummaryCard
           month={data.month}
+          cashSpent={data.cashSpentThisMonth}
           tooltips={{
-            income:  <InfoTooltip text="إجمالي ما دخل لحساباتك هذا الشهر من رواتب ومداخيل أخرى. السهم يقارن بنفس الأيام من الشهر الماضي." />,
-            expense: <InfoTooltip text="إجمالي ما أنفقته هذا الشهر (لا يشمل التحويلات بين محافظك). السهم يقارن بنفس الأيام من الشهر الماضي." />,
+            income:    <InfoTooltip text="إجمالي ما دخل لحساباتك هذا الشهر من رواتب ومداخيل أخرى. السهم يقارن بنفس الأيام من الشهر الماضي." />,
+            cashSpent: <InfoTooltip text="مجموع المصاريف المدفوعة من محفظة الكاش بالدينار العراقي خلال هذا الشهر." />,
             net:     <InfoTooltip text="الفرق بين دخلك ومصروفك هذا الشهر. رقم موجب = وفّرت. رقم سالب = تجاوزت دخلك." />,
           }}
         />

@@ -73,6 +73,8 @@ export interface DashboardData {
   netWorthIQD: number
   salaryAmount: number
   month: MonthComparison
+  /** expenses paid from the cash_iqd wallet this calendar month (IQD) */
+  cashSpentThisMonth: number
   forecast: ForecastData
   /** this month's expenses by category, largest first */
   categorySpend: CategorySpend[]
