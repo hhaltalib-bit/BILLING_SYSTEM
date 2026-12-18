@@ -3,18 +3,13 @@
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
 import type { CategorySpend } from '@/types/dashboard'
+import { Lightbulb, Medal, BarChart3 } from 'lucide-react'
+import { categoryIconByName } from '@/lib/categoryIcons'
 
 interface Props {
   /** this month's expenses by category, largest first */
   categories: CategorySpend[]
   tooltip?: React.ReactNode
-}
-
-// Keyed by the stored (Arabic) names of the default categories
-const CATEGORY_EMOJI: Record<string, string> = {
-  'أكل': '🍔', 'كهرباء': '💡', 'سيارة': '🚗', 'إيجار': '🏠', 'كورسات': '📚',
-  'امتحانات': '📝', 'ألعاب': '🎮', 'صيانة': '🔧', 'صحة': '💊', 'ملابس': '👕', 'اشتراكات الذكاء الاصطناعي': '🤖',
-  'أكل القطط': '🐱', 'سناكس': '🍿', 'أخرى': '📦',
 }
 
 export function InsightCard({ categories, tooltip }: Props) {
@@ -27,7 +22,7 @@ export function InsightCard({ categories, tooltip }: Props) {
   const header = (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '20px' }} aria-hidden="true">💡</span>
+        <Lightbulb size={20} aria-hidden="true" />
         <h3 style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text-primary)' }}>{t('إنسايت الشهر')}</h3>
       </div>
       {tooltip}
@@ -45,7 +40,8 @@ export function InsightCard({ categories, tooltip }: Props) {
 
   const topPct = (top.total / totalExpense) * 100
   const top3 = categories.slice(0, 3)
-  const medals = ['🥇', '🥈', '🥉']
+  const TopIcon = categoryIconByName(top.name) ?? BarChart3
+  const medalColors = ['#f59e0b', '#94a3b8', '#b45309']   // gold, silver, bronze
   const barColors = ['var(--accent-blue)', '#8b5cf6', 'var(--text-secondary)']
 
   return (
@@ -56,9 +52,9 @@ export function InsightCard({ categories, tooltip }: Props) {
         <div aria-hidden="true" style={{
           width: '48px', height: '48px', borderRadius: '12px',
           backgroundColor: 'var(--bg-primary)', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', fontSize: '24px', flexShrink: 0,
+          alignItems: 'center', justifyContent: 'center', color: 'var(--text-primary)', flexShrink: 0,
         }}>
-          {CATEGORY_EMOJI[top.name] ?? '📊'}
+          <TopIcon size={24} />
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '2px' }}>{t('أكثر فئة صرفت عليها')}</div>
@@ -76,8 +72,8 @@ export function InsightCard({ categories, tooltip }: Props) {
             return (
               <li key={cat.name}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '12px', marginBottom: '3px' }}>
-                  <span style={{ color: i === 0 ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
-                    <span aria-hidden="true">{medals[i]}</span> {t(cat.name)}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: i === 0 ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                    <Medal size={14} color={medalColors[i]} aria-hidden="true" /> {t(cat.name)}
                   </span>
                   <span style={{ color: 'var(--text-secondary)' }}>{fmt.pct(pct, 0)}</span>
                 </div>

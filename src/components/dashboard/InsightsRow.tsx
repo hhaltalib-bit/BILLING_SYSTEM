@@ -3,6 +3,7 @@
 import { useT } from '@/lib/i18n'
 import { useFormatters } from '@/lib/useFormatters'
 import type { DashboardInsights } from '@/types/dashboard'
+import { Flame, PiggyBank, TrendingUp, BarChart3 } from 'lucide-react'
 
 /** Spending-free days + savings rate tiles, shown under the wallet cards. */
 export function InsightsRow({ insights }: { insights: DashboardInsights }) {
@@ -18,12 +19,13 @@ export function InsightsRow({ insights }: { insights: DashboardInsights }) {
     padding: '12px 18px', flex: 1, minWidth: '220px',
   }
   const rate = insights.savingsRate
+  const RateIcon = rate >= 20 ? PiggyBank : rate >= 10 ? TrendingUp : BarChart3
 
   return (
     <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
       {showFreeDays && (
         <div className="card" style={tile}>
-          <span style={{ fontSize: '24px' }} aria-hidden="true">🔥</span>
+          <Flame size={24} color="var(--accent-gold)" aria-hidden="true" />
           <div>
             <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
               {fmt.num(insights.spendingFreeDays)} {t('يوم')}
@@ -35,7 +37,7 @@ export function InsightsRow({ insights }: { insights: DashboardInsights }) {
 
       {showSavings && (
         <div className="card" style={tile}>
-          <span style={{ fontSize: '24px' }} aria-hidden="true">{rate >= 20 ? '💰' : rate >= 10 ? '📈' : '📊'}</span>
+          <RateIcon size={24} color={rate >= 20 ? 'var(--accent-green)' : 'var(--text-secondary)'} aria-hidden="true" />
           <div>
             <div style={{ fontSize: '18px', fontWeight: 700, color: rate >= 20 ? 'var(--accent-green)' : 'var(--text-primary)' }}>
               {fmt.pct(rate, 0)}

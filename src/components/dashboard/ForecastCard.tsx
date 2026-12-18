@@ -3,6 +3,8 @@
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
 import type { ForecastData } from '@/types/dashboard'
+import { Telescope, TriangleAlert } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 export function ForecastCard({ data, tooltip }: { data: ForecastData; tooltip?: React.ReactNode }) {
   const fmt = useFormatters()
@@ -11,7 +13,7 @@ export function ForecastCard({ data, tooltip }: { data: ForecastData; tooltip?: 
   const header = (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '20px' }} aria-hidden="true">🔮</span>
+        <Telescope size={20} aria-hidden="true" />
         <h3 style={{ fontWeight: 700, fontSize: '16px', color: 'var(--text-primary)' }}>{t('توقع نهاية الشهر')}</h3>
       </div>
       {tooltip}
@@ -88,10 +90,12 @@ export function ForecastCard({ data, tooltip }: { data: ForecastData; tooltip?: 
           backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid var(--accent-red)',
           fontSize: '13px', color: 'var(--accent-red)',
         }}>
-          ⚠️ {t('بناءً على معدل إنفاقك، الراتب سيخلص في')} {fmt.num(data.daysUntilBroke)} {t('يوم من بداية الشهر')}
+          <IconLabel icon={TriangleAlert}>
+          {t('بناءً على معدل إنفاقك، الراتب سيخلص في')} {fmt.num(data.daysUntilBroke)} {t('يوم من بداية الشهر')}
           {data.daysUntilBroke < data.daysPassed
             ? ` (${t('تجاوزت المعدل الآمن')})`
             : ` — ${fmt.num(data.daysUntilBroke - data.daysPassed)} ${t('يوم متبقي')}`}
+          </IconLabel>
         </div>
       )}
     </div>

@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getCategories, deleteCategory } from '@/app/(dashboard)/transactions/actions'
-import { categoryEmoji } from '@/lib/categoryIcons'
 import { useT } from '@/lib/i18n'
 import type { Category } from '@/types/transaction'
-import { Lock, Trash2 } from 'lucide-react'
+import { Lock, Trash2, Tags } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 
 /** Settings → Categories: shared defaults are locked; the user's own categories can be deleted. */
 export function CategoriesSettings() {
@@ -62,9 +63,9 @@ export function CategoriesSettings() {
 
   return (
     <div className="card">
-      <h2 className="font-bold mb-1" style={{ color: 'var(--text-primary)' }}>🏷️ {t('الفئات')}</h2>
+      <h2 className="font-bold mb-1" style={{ color: 'var(--text-primary)' }}><IconLabel icon={Tags} size={18}>{t('الفئات')}</IconLabel></h2>
       <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>
-        {t('الفئات الافتراضية ثابتة 🔒. يمكنك إضافة فئات جديدة من نافذة إضافة حركة، وحذف فئاتك هنا.')}
+        <IconLabel icon={Lock} size={12}>{t('الفئات الافتراضية ثابتة. يمكنك إضافة فئات جديدة من نافذة إضافة حركة، وحذف فئاتك هنا.')}</IconLabel>
       </p>
 
       {error && <p role="alert" className="text-sm mb-3" style={{ color: 'var(--accent-red)' }}>{error}</p>}
@@ -76,7 +77,7 @@ export function CategoriesSettings() {
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             {defaults.map((c) => (
               <li key={c.id} style={chip}>
-                <span aria-hidden="true">{categoryEmoji(c.icon)}</span>
+                <CategoryIcon icon={c.icon} />
                 <span style={{ flex: 1 }}>{t(c.name)}</span>
                 <Lock className="w-4 h-4" aria-label={t('فئة افتراضية')} style={{ color: 'var(--text-secondary)' }} />
               </li>
@@ -90,7 +91,7 @@ export function CategoriesSettings() {
             <ul className="space-y-2" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {custom.map((c) => (
                 <li key={c.id} style={{ ...chip, flexWrap: 'wrap' }}>
-                  <span aria-hidden="true">{categoryEmoji(c.icon)}</span>
+                  <CategoryIcon icon={c.icon} />
                   <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{c.name}</span>
                   {confirmId === c.id ? (
                     <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', width: '100%' }}>

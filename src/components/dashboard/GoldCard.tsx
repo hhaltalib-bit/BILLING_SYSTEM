@@ -5,7 +5,7 @@ import { InfoTooltip } from '@/components/ui/InfoTooltip'
 
 import { useFormatters } from '@/lib/useFormatters'
 import type { GoldSummary } from '@/types/dashboard'
-import { TrendingUp, TrendingDown } from 'lucide-react'
+import { TrendingUp, TrendingDown, Gem } from 'lucide-react'
 
 interface Props { gold: GoldSummary }
 
@@ -20,7 +20,7 @@ export function GoldCard({ gold }: Props) {
       <div className="flex items-center justify-between mb-3">
         <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{t('محفظة الذهب')}</span>
         <span className="flex items-center gap-2">
-          <span style={{ fontSize: '1.4rem' }} aria-hidden="true">🥇</span>
+          <Gem size={22} color="var(--accent-gold)" aria-hidden="true" />
           <InfoTooltip text="قيمة ما تملكه من ذهب بسعر السوق الحالي، والربح أو الخسارة مقارنة بما دفعته." />
         </span>
       </div>

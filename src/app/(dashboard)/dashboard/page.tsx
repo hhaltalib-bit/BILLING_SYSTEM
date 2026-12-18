@@ -12,6 +12,7 @@ import { InsightsRow }        from '@/components/dashboard/InsightsRow'
 import { RealtimeProvider }   from '@/components/dashboard/RealtimeProvider'
 import { T }                  from '@/components/ui/T'
 import { InfoTooltip }        from '@/components/ui/InfoTooltip'
+import { Gem } from 'lucide-react'
 
 export default async function DashboardPage() {
   const user = await getAuthUser()
@@ -52,7 +53,7 @@ export default async function DashboardPage() {
             <div className="card flex items-center justify-center" style={{ color: 'var(--text-secondary)' }}>
               <div className="text-center">
                 <div className="flex justify-end mb-1"><InfoTooltip text="قيمة ما تملكه من ذهب بسعر السوق الحالي، والربح أو الخسارة مقارنة بما دفعته." /></div>
-                <div className="text-3xl mb-2">🥇</div>
+                <div className="mb-2 flex justify-center" aria-hidden="true"><Gem size={30} color="var(--accent-gold)" /></div>
                 <div className="text-sm"><T>لا توجد مشتريات ذهب</T></div>
               </div>
             </div>

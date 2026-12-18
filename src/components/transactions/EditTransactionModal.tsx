@@ -5,8 +5,10 @@ import { updateTransaction } from '@/app/(dashboard)/transactions/actions'
 import { NumericInput } from '@/components/ui/NumericInput'
 import { showUndoToast } from '@/lib/useUndoToast'
 import { useT } from '@/lib/i18n'
-import { categoryEmoji } from '@/lib/categoryIcons'
 import type { Transaction, Category, Wallet, TxType, Currency } from '@/types/transaction'
+import { Pencil, Info, Save } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 
 interface Props {
   transaction: Transaction
@@ -95,7 +97,7 @@ export function EditTransactionModal({ transaction: tx, wallets, categories, onC
         aria-label={t('تعديل الحركة')}
         style={{ width: '100%', maxWidth: '460px', maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' }}
       >
-        <h2 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '20px', color: 'var(--text-primary)' }}>✏️ {t('تعديل الحركة')}</h2>
+        <h2 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '20px', color: 'var(--text-primary)' }}><IconLabel icon={Pencil} size={20}>{t('تعديل الحركة')}</IconLabel></h2>
 
         {/* Type */}
         <div style={{ display: 'flex', gap: '8px', ...field }} role="group" aria-label={t('النوع')}>
@@ -154,10 +156,13 @@ export function EditTransactionModal({ transaction: tx, wallets, categories, onC
         {type !== 'transfer' && (
           <div style={field}>
             <label htmlFor="edit-tx-category" style={labelStyle}>{t('الفئة')}</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
+            <CategoryIcon icon={categories.find((c) => c.id === categoryId)?.icon ?? 'tag'} size={18} />
             <select id="edit-tx-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={inputStyle}>
               <option value="">{t('بدون فئة')}</option>
-              {filteredCats.map((c) => <option key={c.id} value={c.id}>{categoryEmoji(c.icon)} {t(c.name)}</option>)}
+              {filteredCats.map((c) => <option key={c.id} value={c.id}>{t(c.name)}</option>)}
             </select>
+            </div>
           </div>
         )}
 
@@ -173,7 +178,7 @@ export function EditTransactionModal({ transaction: tx, wallets, categories, onC
 
         {tx.balance_applied && (
           <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px', backgroundColor: 'var(--bg-primary)', padding: '10px 14px', borderRadius: '8px' }}>
-            ℹ️ {t('تغيير المبلغ أو المحفظة أو النوع يُعدّل رصيد المحافظ تلقائياً.')}
+            <IconLabel icon={Info} size={16}>{t('تغيير المبلغ أو المحفظة أو النوع يُعدّل رصيد المحافظ تلقائياً.')}</IconLabel>
           </p>
         )}
 
@@ -189,7 +194,7 @@ export function EditTransactionModal({ transaction: tx, wallets, categories, onC
               fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', fontSize: '15px',
             }}
           >
-            {loading ? t('جارٍ الحفظ...') : `💾 ${t('حفظ التعديلات')}`}
+            {loading ? t('جارٍ الحفظ...') : <IconLabel icon={Save} size={16}>{t('حفظ التعديلات')}</IconLabel>}
           </button>
           <button
             type="button"

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { useT } from '@/lib/i18n'
+import { CircleQuestionMark } from 'lucide-react'
 
 interface Props {
   /** Explanation text (Arabic key — translated here; English passes through unchanged) */
@@ -51,13 +52,13 @@ export function InfoTooltip({ text, position = 'bottom' }: Props) {
         onBlur={() => setHover(false)}
         style={{
           width: '20px', height: '20px', borderRadius: '50%',
-          border: '1px solid var(--border-color)', backgroundColor: 'transparent',
-          color: 'var(--text-secondary)', fontSize: '11px', fontWeight: 700,
+          border: 'none', backgroundColor: 'transparent',
+          color: 'var(--text-secondary)',
           cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
           lineHeight: 1, padding: 0,
         }}
       >
-        ?
+        <CircleQuestionMark size={20} strokeWidth={1.5} aria-hidden="true" />
       </button>
 
       {visible && (

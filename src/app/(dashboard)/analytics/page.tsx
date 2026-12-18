@@ -3,10 +3,11 @@
 import { useState, useEffect } from 'react'
 import { getAnalyticsData } from './actions'
 import { useFormatters } from '@/lib/useFormatters'
-import { TrendingUp, TrendingDown } from 'lucide-react'
+import { TrendingUp, TrendingDown, BarChart3, CircleX } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 
 import { useAppStore } from '@/store/useAppStore'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface MonthData { income: number; expense: number; label: string; key: string }
 interface CatData   { name: string; total: number }
@@ -47,9 +48,9 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{t('📊 التحليلات')}</h1>
+        <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}><IconLabel icon={BarChart3} size={22}>{t('التحليلات')}</IconLabel></h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{t('آخر 6 أشهر')}</p>
-        {error && <p className="text-sm mt-2" style={{ color: 'var(--accent-red)' }}>❌ {error}</p>}
+        {error && <p className="text-sm mt-2" style={{ color: 'var(--accent-red)' }}><IconLabel icon={CircleX}>{error}</IconLabel></p>}
       </div>
 
       {/* Summary */}
@@ -133,7 +134,7 @@ export default function AnalyticsPage() {
 
       {monthly.length === 0 && catData.length === 0 && (
         <div className="card text-center py-16" style={{ color: 'var(--text-secondary)' }}>
-          <div className="text-5xl mb-4">📊</div>
+          <div className="mb-4 flex justify-center" aria-hidden="true"><BarChart3 size={48} /></div>
           <div className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>{t('لا توجد بيانات بعد')}</div>
           <p className="text-sm">{t('أضف بعض المعاملات لرؤية التحليلات')}</p>
         </div>

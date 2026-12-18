@@ -9,7 +9,8 @@ import type { Wallet, Category, Transaction } from '@/types/transaction'
 import { useT } from '@/lib/i18n'
 import { useFormatters } from '@/lib/useFormatters'
 import { todayISO } from '@/lib/budgetMonth'
-import { Plus } from 'lucide-react'
+import { Plus, FileText, CircleX, RotateCw } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 // useSearchParams() needs a Suspense boundary in the App Router
 export default function TransactionsPage() {
@@ -151,7 +152,7 @@ function TransactionsPageInner() {
             fontWeight: 500,
           }}
         >
-          📄 {exporting ? t('جارٍ التصدير...') : t('تصدير PDF')}
+          <FileText size={16} aria-hidden="true" /> {exporting ? t('جارٍ التصدير...') : t('تصدير PDF')}
         </button>
         <button
           onClick={openModal}
@@ -176,14 +177,14 @@ function TransactionsPageInner() {
       </div>
 
       {exportError && (
-        <div className="card text-sm" role="alert" style={{ color: 'var(--accent-red)' }}>❌ {exportError}</div>
+        <div className="card text-sm" role="alert" style={{ color: 'var(--accent-red)' }}><IconLabel icon={CircleX}>{exportError}</IconLabel></div>
       )}
 
       {loadError && (
         <div className="card text-sm flex items-center justify-between gap-3" style={{ color: 'var(--accent-red)' }}>
-          <span>❌ {loadError}</span>
-          <button onClick={() => load()} style={{ background: 'none', border: '1px solid currentColor', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', color: 'inherit' }}>
-            ↻
+          <IconLabel icon={CircleX}>{loadError}</IconLabel>
+          <button onClick={() => load()} aria-label={t('إعادة المحاولة')} style={{ background: 'none', border: '1px solid currentColor', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', color: 'inherit' }}>
+            <RotateCw size={14} aria-hidden="true" />
           </button>
         </div>
       )}

@@ -10,6 +10,8 @@ import { useFormatters } from '@/lib/useFormatters'
 import { TransactionFilters, EMPTY_FILTERS, applyFilters, hasActiveFilters, periodRange, type FilterState, type Period } from './TransactionFilters'
 import { getTransactionsInRange } from '@/app/(dashboard)/transactions/actions'
 import { PERIOD_FETCH_CAP } from '@/lib/constants'
+import { CircleX, RotateCw } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props {
   transactions: Transaction[]
@@ -121,12 +123,13 @@ export function TransactionsList({ transactions: latest, wallets, categories, hi
 
       {periodError && (
         <div className="text-sm flex items-center justify-between gap-3" role="alert" style={{ color: 'var(--accent-red)', marginBottom: '8px' }}>
-          <span>❌ {t(periodError)}</span>
+          <IconLabel icon={CircleX}>{t(periodError)}</IconLabel>
           <button
             onClick={() => { setPeriodError(''); setReloadKey((k) => k + 1) }}
+            aria-label={t('إعادة المحاولة')}
             style={{ background: 'none', border: '1px solid currentColor', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', color: 'inherit' }}
           >
-            ↻
+            <RotateCw size={14} aria-hidden="true" />
           </button>
         </div>
       )}

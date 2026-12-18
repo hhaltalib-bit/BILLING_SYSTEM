@@ -1,9 +1,11 @@
 'use client'
 
 import { useT } from '@/lib/i18n'
-import { categoryEmoji } from '@/lib/categoryIcons'
 import { todayISO, monthStartOf, addMonths } from '@/lib/budgetMonth'
 import type { Category, Transaction } from '@/types/transaction'
+import { ArrowRight, X } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 
 export interface FilterState {
   dateFrom: string               // YYYY-MM-DD or ''
@@ -96,7 +98,7 @@ export function TransactionFilters({ period, onPeriodChange, filters, categories
         aria-label={t('من تاريخ')}
         style={inputStyle}
       />
-      <span aria-hidden="true" style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>→</span>
+      <ArrowRight size={13} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
       <input
         type="date"
         value={filters.dateTo}
@@ -120,6 +122,8 @@ export function TransactionFilters({ period, onPeriodChange, filters, categories
       </select>
 
       {categories.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
+        <CategoryIcon icon={categories.find((c) => c.id === filters.categoryId)?.icon ?? 'tag'} />
         <select
           value={filters.categoryId}
           onChange={(e) => onChange({ ...filters, categoryId: e.target.value })}
@@ -127,8 +131,9 @@ export function TransactionFilters({ period, onPeriodChange, filters, categories
           style={inputStyle}
         >
           <option value="">{t('كل الفئات')}</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{categoryEmoji(c.icon)} {t(c.name)}</option>)}
+          {categories.map((c) => <option key={c.id} value={c.id}>{t(c.name)}</option>)}
         </select>
+        </div>
       )}
 
       {hasActiveFilters(filters) && (
@@ -141,7 +146,7 @@ export function TransactionFilters({ period, onPeriodChange, filters, categories
             color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '13px',
           }}
         >
-          ✕ {t('مسح الفلاتر')}
+          <IconLabel icon={X} size={14}>{t('مسح الفلاتر')}</IconLabel>
         </button>
       )}
     </div>

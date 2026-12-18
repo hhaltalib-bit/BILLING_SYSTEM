@@ -6,6 +6,8 @@ import { showUndoToast } from '@/lib/useUndoToast'
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
 import type { Transaction } from '@/types/transaction'
+import { Trash2 } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props {
   transaction: Transaction
@@ -34,10 +36,10 @@ export function DeleteTransactionModal({ transaction: tx, onClose, onDeleted }: 
         const { undoId } = result.data
         // Undo = the server re-inserts the copy it kept (same id/date; the
         // trigger re-applies its balance effect). No undo id → no Undo button.
-        showUndoToast(t('تم حذف الحركة ✓'), undoId ? (async () => {
+        showUndoToast(t('تم حذف الحركة'), undoId ? (async () => {
           const r = await restoreTransaction(undoId)
           if (!r.ok) throw new Error(t(r.message))
-        }) : undefined)
+        }) : undefined, 'success')
         onDeleted()
         onClose()
         return
@@ -63,7 +65,7 @@ export function DeleteTransactionModal({ transaction: tx, onClose, onDeleted }: 
     >
       <div className="card modal-card" role="alertdialog" aria-modal="true" aria-label={t('حذف الحركة')} style={{ width: '100%', maxWidth: '420px' }}>
         <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-          <div style={{ fontSize: '48px', marginBottom: '12px' }} aria-hidden="true">🗑️</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px', color: 'var(--accent-red)' }} aria-hidden="true"><Trash2 size={48} /></div>
           <h2 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--accent-red)' }}>{t('حذف الحركة')}</h2>
         </div>
 
@@ -112,7 +114,7 @@ export function DeleteTransactionModal({ transaction: tx, onClose, onDeleted }: 
               fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', fontSize: '15px',
             }}
           >
-            {loading ? t('جاري الحذف...') : `🗑️ ${t('تأكيد الحذف')}`}
+            {loading ? t('جاري الحذف...') : <IconLabel icon={Trash2} size={16}>{t('تأكيد الحذف')}</IconLabel>}
           </button>
           <button
             onClick={onClose}

@@ -6,7 +6,8 @@ import { useFormatters } from '@/lib/useFormatters'
 import { useState, useEffect } from 'react'
 import { getAdminPageData, setUserRole } from './actions'
 import type { AdminUser } from '@/types/admin'
-import { Shield, Users, ArrowUpDown } from 'lucide-react'
+import { Shield, Users, ArrowUpDown, ArrowLeftRight, Gem, Wallet, Crown } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface AdminData {
   users: AdminUser[]
@@ -79,13 +80,13 @@ export default function AdminPage() {
       {data && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: 'المستخدمون',   value: data.stats.userCount,        icon: '👥' },
-            { label: 'المعاملات',    value: data.stats.transactionCount, icon: '💸' },
-            { label: 'مشتريات الذهب',value: data.stats.goldCount,        icon: '🥇' },
-            { label: 'المحافظ',      value: data.stats.walletCount,      icon: '👛' },
+            { label: 'المستخدمون',   value: data.stats.userCount,        icon: Users },
+            { label: 'المعاملات',    value: data.stats.transactionCount, icon: ArrowLeftRight },
+            { label: 'مشتريات الذهب',value: data.stats.goldCount,        icon: Gem },
+            { label: 'المحافظ',      value: data.stats.walletCount,      icon: Wallet },
           ].map((s) => (
             <div key={s.label} className="card text-center">
-              <div className="text-2xl mb-1">{s.icon}</div>
+              <div className="mb-1 flex justify-center" style={{ color: 'var(--text-secondary)' }}><s.icon size={24} aria-hidden="true" /></div>
               <div className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{s.value}</div>
               <div className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>{t(s.label)}</div>
             </div>
@@ -126,7 +127,7 @@ export default function AdminPage() {
                       color: user.role === 'admin' ? 'var(--accent-gold)' : 'var(--text-secondary)',
                       border: '1px solid currentColor',
                     }}>
-                      {user.role === 'admin' ? t('👑 مسؤول') : t('مستخدم')}
+                      {user.role === 'admin' ? <IconLabel icon={Crown} size={12}>{t('مسؤول')}</IconLabel> : t('مستخدم')}
                     </span>
                   </td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>

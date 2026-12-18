@@ -10,6 +10,8 @@ import {
   setProfileSalary,
   type SettingsWallet,
 } from '@/app/(dashboard)/settings/actions'
+import { Hand, Coins, Briefcase, PartyPopper } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props {
   onComplete: () => void
@@ -104,7 +106,7 @@ export function WelcomeSetupModal({ onComplete }: Props) {
   if (step === 'welcome') return (
     <div style={overlayStyle} role="dialog" aria-modal="true" aria-label={t('أهلاً بك في Finova')}>
       <div style={cardStyle}>
-        <div style={{ fontSize: '64px', marginBottom: '16px' }}>👋</div>
+        <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}><Hand size={64} color="var(--accent-gold)" /></div>
         <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '12px' }}>
           {t('أهلاً بك في Finova')}
         </h1>
@@ -142,7 +144,7 @@ export function WelcomeSetupModal({ onComplete }: Props) {
     <div style={overlayStyle} role="dialog" aria-modal="true" aria-label={t('أدخل أرصدتك الحالية')}>
       <div style={{ ...cardStyle, textAlign: 'start', maxWidth: '520px' }}>
         <h2 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>
-          💰 {t('أدخل أرصدتك الحالية')}
+          <IconLabel icon={Coins} size={20}>{t('أدخل أرصدتك الحالية')}</IconLabel>
         </h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '24px' }}>
           {t('اترك الحقل فارغاً إذا كان الرصيد صفراً')}
@@ -165,7 +167,7 @@ export function WelcomeSetupModal({ onComplete }: Props) {
 
         <div style={{ marginBottom: '24px' }}>
           <label htmlFor="ob-salary" style={{ display: 'block', marginBottom: '6px', fontWeight: 600, color: 'var(--text-primary)', fontSize: '14px' }}>
-            💼 {t('راتبك الشهري (دينار عراقي) — اختياري')}
+            <IconLabel icon={Briefcase} size={16}>{t('راتبك الشهري (دينار عراقي) — اختياري')}</IconLabel>
           </label>
           <NumericInput
             id="ob-salary"
@@ -206,7 +208,7 @@ export function WelcomeSetupModal({ onComplete }: Props) {
   return (
     <div style={overlayStyle} role="dialog" aria-modal="true" aria-label={t('تم الإعداد بنجاح!')}>
       <div style={cardStyle}>
-        <div style={{ fontSize: '64px', marginBottom: '16px' }}>🎉</div>
+        <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}><PartyPopper size={64} color="var(--accent-gold)" /></div>
         <h2 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '12px' }}>
           {t('تم الإعداد بنجاح!')}
         </h2>

@@ -6,7 +6,7 @@ import { GoldSummaryCard }      from '@/components/gold/GoldSummaryCard'
 import { GoldPurchaseRow }      from '@/components/gold/GoldPurchaseRow'
 import { AddGoldPurchaseModal } from '@/components/gold/AddGoldPurchaseModal'
 import type { GoldPageData } from '@/types/gold'
-import { Plus } from 'lucide-react'
+import { Plus, Gem } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 
 export default function GoldPage() {
@@ -65,7 +65,7 @@ export default function GoldPage() {
         </>
       ) : (
         <div className="card text-center py-16" style={{ color: 'var(--text-secondary)' }}>
-          <div className="text-5xl mb-4">🥇</div>
+          <div className="mb-4 flex justify-center" aria-hidden="true"><Gem size={48} color="var(--accent-gold)" /></div>
           <div className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
             {t('لا توجد مشتريات ذهب')}
           </div>

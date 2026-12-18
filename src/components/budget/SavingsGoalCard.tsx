@@ -7,7 +7,8 @@ import { useState, useTransition } from 'react'
 import { deleteSavingsGoal, addToSavingsGoal } from '@/app/(dashboard)/budget/actions'
 import { useFormatters } from '@/lib/useFormatters'
 import type { SavingsGoal } from '@/types/budget'
-import { Trash2, Plus } from 'lucide-react'
+import { Trash2, Plus, CircleCheck } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props { goal: SavingsGoal; onChanged?: () => void }
 
@@ -51,7 +52,7 @@ export function SavingsGoalCard({ goal, onChanged }: Props) {
       <div className="flex items-center justify-between mb-2">
         <div>
           <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
-            {goal.is_completed ? '✅ ' : ''}{goal.name}
+            {goal.is_completed ? <IconLabel icon={CircleCheck} color="var(--accent-green)">{goal.name}</IconLabel> : goal.name}
           </div>
           {goal.deadline && (
             <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>

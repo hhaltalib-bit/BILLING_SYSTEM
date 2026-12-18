@@ -122,19 +122,19 @@ export function Topbar({ onAddTransaction, onAddSalary }: TopbarProps) {
     try {
       const res = await updateSalary()
       if ('noSalarySet' in res) {
-        showUndoToast(`⚠️ ${tr('لم تضبط راتبك بعد — اذهب للإعدادات')}`)
+        showUndoToast(tr('لم تضبط راتبك بعد — اذهب للإعدادات'), undefined, 'warning')
       } else if ('alreadyPaid' in res) {
-        showUndoToast(`ℹ️ ${tr('الراتب مضاف مسبقاً لشهر')} ${formatMonth(res.budgetMonth, lang)}`)
+        showUndoToast(`${tr('الراتب مضاف مسبقاً لشهر')} ${formatMonth(res.budgetMonth, lang)}`, undefined, 'info')
       } else {
         const txId = res.transactionId
-        showUndoToast(`✅ ${tr('تم إضافة راتب شهر')} ${formatMonth(res.budgetMonth, lang)}`, async () => {
+        showUndoToast(`${tr('تم إضافة راتب شهر')} ${formatMonth(res.budgetMonth, lang)}`, async () => {
           const r = await deleteTransaction(txId)
           if (!r.ok) throw new Error(tr(r.message))
-        })
+        }, 'success')
         notifyChanged()
       }
     } catch (err) {
-      showUndoToast(`❌ ${err instanceof Error ? err.message : tr('حدث خطأ')}`)
+      showUndoToast(err instanceof Error ? err.message : tr('حدث خطأ'), undefined, 'error')
     } finally {
       setAddingSalary(false)
     }

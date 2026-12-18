@@ -5,8 +5,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { getRecurringTransactions, addRecurringTransaction, deleteRecurringTransaction } from './actions'
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
-import { Plus, Trash2, RefreshCw } from 'lucide-react'
+import { Plus, Trash2, RefreshCw, CircleX } from 'lucide-react'
 import type { RecurringTransaction, RecurringFrequency } from '@/types/recurring'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 const FREQ_LABELS: Record<RecurringFrequency, string> = {
   daily:   'يومي',
@@ -105,7 +106,7 @@ supabase/migrations/003_recurring_transactions.sql
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{t('🔄 الدفعات المتكررة')}</h1>
+          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}><IconLabel icon={RefreshCw} size={22}>{t('الدفعات المتكررة')}</IconLabel></h1>
           <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{t('الفواتير والاشتراكات الشهرية')}</p>
         </div>
         <button onClick={() => setShowAdd(true)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '10px', border: 'none', cursor: 'pointer', backgroundColor: 'var(--accent-blue)', color: '#fff', fontWeight: 600, fontSize: '14px' }}>
@@ -114,7 +115,7 @@ supabase/migrations/003_recurring_transactions.sql
       </div>
 
       {loadError && (
-        <div className="card text-sm" style={{ color: 'var(--accent-red)' }}>❌ {loadError}</div>
+        <div className="card text-sm" style={{ color: 'var(--accent-red)' }}><IconLabel icon={CircleX}>{loadError}</IconLabel></div>
       )}
 
       {showAdd && (
@@ -154,7 +155,7 @@ supabase/migrations/003_recurring_transactions.sql
 
       {items.length === 0 ? (
         <div className="card text-center py-16" style={{ color: 'var(--text-secondary)' }}>
-          <div className="text-5xl mb-4">🔄</div>
+          <div className="mb-4 flex justify-center" aria-hidden="true"><RefreshCw size={48} /></div>
           <div className="text-lg font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>{t('لا توجد دفعات متكررة')}</div>
           <p className="text-sm">{t('أضف فواتيرك وأشتراكاتك الشهرية هنا')}</p>
         </div>

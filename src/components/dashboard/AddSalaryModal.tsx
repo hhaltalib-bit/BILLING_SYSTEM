@@ -8,7 +8,8 @@ import { useRouter } from 'next/navigation'
 import { updateSalary } from '@/app/(dashboard)/settings/actions'
 import { useAppStore } from '@/store/useAppStore'
 import { useFormatters } from '@/lib/useFormatters'
-import { X } from 'lucide-react'
+import { X, Coins, CircleCheck } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props { onClose: () => void; currentSalary?: number }
 
@@ -42,8 +43,8 @@ export function AddSalaryModal({ onClose, currentSalary = 0 }: Props) {
         const already = 'alreadyPaid' in res
         const month = fmt.month(res.budgetMonth)
         setSuccess(already
-          ? `✅ ${t('تم تحديث الراتب — راتب هذا الشهر مسجّل مسبقاً:')} ${month}`
-          : `✅ ${t('تم إضافة راتب شهر')} ${month}`)
+          ? `${t('تم تحديث الراتب — راتب هذا الشهر مسجّل مسبقاً:')} ${month}`
+          : `${t('تم إضافة راتب شهر')} ${month}`)
         router.refresh() // re-render server pages (salary bar, wallets, transactions)
         setTimeout(onClose, already ? 1500 : 1200)
       } catch (err) {
@@ -60,7 +61,7 @@ export function AddSalaryModal({ onClose, currentSalary = 0 }: Props) {
     >
       <div className="card modal-card" role="dialog" aria-modal="true" aria-label={t('تحديث الراتب')} style={{ width: '100%', maxWidth: '400px', margin: '16px' }}>
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{t('💰 تحديث الراتب')}</h2>
+          <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}><IconLabel icon={Coins} size={18}>{t('تحديث الراتب')}</IconLabel></h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
             <X className="w-5 h-5" />
           </button>
@@ -79,7 +80,7 @@ export function AddSalaryModal({ onClose, currentSalary = 0 }: Props) {
             />
           </div>
           {error && <p style={{ color: 'var(--accent-red)', fontSize: '13px' }}>{error}</p>}
-          {success && <p role="status" style={{ color: 'var(--accent-green)', fontSize: '13px', fontWeight: 600 }}>{success}</p>}
+          {success && <p role="status" style={{ color: 'var(--accent-green)', fontSize: '13px', fontWeight: 600 }}><IconLabel icon={CircleCheck}>{success}</IconLabel></p>}
           <button type="submit" disabled={isPending || !!success} style={{
             width: '100%', padding: '12px', borderRadius: '8px', border: 'none',
             cursor: isPending ? 'not-allowed' : 'pointer',

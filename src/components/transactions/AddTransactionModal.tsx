@@ -5,10 +5,12 @@ import { useT } from '@/lib/i18n'
 
 import { useState, useTransition } from 'react'
 import { addTransaction, deleteTransaction, addCategory } from '@/app/(dashboard)/transactions/actions'
-import { categoryEmoji, CATEGORY_EMOJI_CHOICES } from '@/lib/categoryIcons'
+import { CATEGORY_ICON_CHOICES } from '@/lib/categoryIcons'
 import { showUndoToast } from '@/lib/useUndoToast'
 import type { Wallet, Category, TxType, Currency } from '@/types/transaction'
-import { X } from 'lucide-react'
+import { X, Plus } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 
 interface Props {
   wallets: Wallet[]
@@ -40,7 +42,7 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
   const [cats, setCats]                       = useState<Category[]>(categories)
   const [showAddCategory, setShowAddCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
-  const [newCategoryIcon, setNewCategoryIcon] = useState<string>('📦')
+  const [newCategoryIcon, setNewCategoryIcon] = useState(CATEGORY_ICON_CHOICES[0].value)
   const [addingCategory, setAddingCategory]   = useState(false)
   const [categoryError, setCategoryError]     = useState('')
 
@@ -57,7 +59,7 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
         setCategoryId(created.id)            // select the new category
         setShowAddCategory(false)
         setNewCategoryName('')
-        setNewCategoryIcon('📦')
+        setNewCategoryIcon(CATEGORY_ICON_CHOICES[0].value)
         // other open views (transactions page, Topbar's cached form data) reload
         window.dispatchEvent(new Event('finova:data-changed'))
       } else {
@@ -99,10 +101,10 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
         if (!result.ok) { setError(tr(result.message)); return }
         const { id } = result.data
         // Undo = delete the row just added (the DB trigger reverses its balance effect)
-        showUndoToast(tr('تم إضافة الحركة ✓'), async () => {
+        showUndoToast(tr('تم إضافة الحركة'), async () => {
           const r = await deleteTransaction(id)
           if (!r.ok) throw new Error(tr(r.message))
-        })
+        }, 'success')
         onSuccess?.()
         onClose()
       } catch (err) {
@@ -244,6 +246,8 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
           {type !== 'transfer' && (
             <div>
               <label style={labelStyle}>{tr('الفئة (اختياري)')}</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
+              <CategoryIcon icon={cats.find((c) => c.id === categoryId)?.icon ?? 'tag'} size={18} />
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
@@ -251,9 +255,10 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
               >
                 <option value="">{tr('— بدون فئة —')}</option>
                 {filteredCats.map((c) => (
-                  <option key={c.id} value={c.id}>{categoryEmoji(c.icon)} {tr(c.name)}</option>
+                  <option key={c.id} value={c.id}>{tr(c.name)}</option>
                 ))}
               </select>
+              </div>
 
               {!showAddCategory ? (
                 <button
@@ -266,19 +271,36 @@ export function AddTransactionModal({ wallets, categories, onClose, onSuccess }:
                     marginTop: '6px',
                   }}
                 >
-                  + {tr('إضافة فئة جديدة')}
+                  <IconLabel icon={Plus} size={14}>{tr('إضافة فئة جديدة')}</IconLabel>
                 </button>
               ) : (
                 <div style={{ marginTop: '8px', padding: '12px', backgroundColor: 'var(--bg-primary)', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                  {/* A <select> cannot draw icons, so the picker is a group of buttons */}
+                  <div role="group" aria-label={tr('أيقونة الفئة')} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                    {CATEGORY_ICON_CHOICES.map(({ value, label, icon: Icon }) => {
+                      const selected = value === newCategoryIcon
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setNewCategoryIcon(value)}
+                          aria-label={tr(label)}
+                          aria-pressed={selected}
+                          title={tr(label)}
+                          style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            width: '34px', height: '34px', borderRadius: '8px', cursor: 'pointer',
+                            border: `1px solid ${selected ? 'var(--accent-blue)' : 'var(--border-color)'}`,
+                            backgroundColor: 'var(--bg-secondary)',
+                            color: selected ? 'var(--accent-blue)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <Icon size={16} aria-hidden="true" />
+                        </button>
+                      )
+                    })}
+                  </div>
                   <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-                    <select
-                      value={newCategoryIcon}
-                      onChange={(e) => setNewCategoryIcon(e.target.value)}
-                      aria-label={tr('أيقونة الفئة')}
-                      style={{ padding: '8px', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '16px', width: '70px' }}
-                    >
-                      {CATEGORY_EMOJI_CHOICES.map((e) => <option key={e} value={e}>{e}</option>)}
-                    </select>
                     <input
                       type="text"
                       value={newCategoryName}

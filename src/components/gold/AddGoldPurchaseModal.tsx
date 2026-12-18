@@ -6,7 +6,8 @@ import { useT } from '@/lib/i18n'
 import { useState, useTransition } from 'react'
 import { addGoldPurchase } from '@/app/(dashboard)/gold/actions'
 import { GOLD_MITHQAL_TO_GRAMS } from '@/lib/constants'
-import { X } from 'lucide-react'
+import { X, Gem, ArrowLeftRight } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props { onClose: () => void }
 
@@ -79,7 +80,7 @@ export function AddGoldPurchaseModal({ onClose }: Props) {
       <div className="card modal-card" role="dialog" aria-modal="true" aria-label={t('إضافة شراء ذهب')} style={{ width: '100%', maxWidth: '440px', margin: '16px' }}>
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-            {t('🥇 إضافة شراء ذهب')}
+            <IconLabel icon={Gem} size={18} color="var(--accent-gold)">{t('إضافة شراء ذهب')}</IconLabel>
           </h2>
           <button onClick={onClose} style={{ color: 'var(--text-secondary)', background: 'none', border: 'none', cursor: 'pointer' }}>
             <X className="w-5 h-5" />
@@ -94,7 +95,7 @@ export function AddGoldPurchaseModal({ onClose }: Props) {
                 <label htmlFor="gold-qty-mithqal" style={{ ...labelStyle, fontSize: '12px' }}>{t('مثقال')}</label>
                 <NumericInput id="gold-qty-mithqal" value={qty} onChange={handleMithqalChange} placeholder={t('مثال: 5.5')} style={inputStyle} required />
               </div>
-              <span aria-hidden="true" style={{ paddingBottom: '10px', color: 'var(--text-secondary)', fontSize: '18px' }}>⇄</span>
+              <span aria-hidden="true" style={{ paddingBottom: '12px', color: 'var(--text-secondary)' }}><ArrowLeftRight size={18} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <label htmlFor="gold-qty-grams" style={{ ...labelStyle, fontSize: '12px' }}>{t('غرام')}</label>
                 <NumericInput id="gold-qty-grams" value={grams} onChange={handleGramsChange} placeholder={t('مثال: 25.74')} style={inputStyle} />

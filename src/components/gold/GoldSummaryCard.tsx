@@ -3,9 +3,10 @@
 import { useState, useTransition } from 'react'
 import { refreshGoldPrice } from '@/app/(dashboard)/gold/actions'
 import { useFormatters } from '@/lib/useFormatters'
-import { TrendingUp, TrendingDown, RefreshCw } from 'lucide-react'
+import { TrendingUp, TrendingDown, RefreshCw, Gem, CircleX } from 'lucide-react'
 import type { GoldPageData } from '@/types/gold'
 import { useT } from '@/lib/i18n'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Props { data: GoldPageData; onRefreshed?: () => void }
 
@@ -31,7 +32,7 @@ export function GoldSummaryCard({ data, onRefreshed }: Props) {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-            {t('🥇 ملخص محفظة الذهب')}
+            <IconLabel icon={Gem} size={18} color="var(--accent-gold)">{t('ملخص محفظة الذهب')}</IconLabel>
           </h2>
           {data.last_price_update && (
             <div className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
@@ -57,7 +58,7 @@ export function GoldSummaryCard({ data, onRefreshed }: Props) {
       </div>
 
       {refreshError && (
-        <p className="text-xs mb-3" style={{ color: 'var(--accent-red)' }}>❌ {refreshError}</p>
+        <p className="text-xs mb-3" style={{ color: 'var(--accent-red)' }}><IconLabel icon={CircleX} size={14}>{refreshError}</IconLabel></p>
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

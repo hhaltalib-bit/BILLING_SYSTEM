@@ -9,6 +9,11 @@ import { useT } from '@/lib/i18n'
 import { useAppStore } from '@/store/useAppStore'
 import type { SystemSettings, UserProfile } from '@/types/settings'
 import { DEFAULT_USD_TO_IQD } from '@/lib/constants'
+import { CircleCheck, CircleX, Wallet, Settings, TriangleAlert, Trash2 } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
+
+/** Outcome line shown after a save */
+interface Notice { ok: boolean; text: string }
 
 export default function SettingsPage() {
   const t = useT()
@@ -20,11 +25,11 @@ export default function SettingsPage() {
   const [isAdmin,   setIsAdmin]   = useState(false)
   const [email,     setEmail]     = useState('')
   const [loading,   setLoading]   = useState(true)
-  const [msg,       setMsg]       = useState('')
+  const [msg,       setMsg]       = useState<Notice | null>(null)
   const [isPending, startTransition] = useTransition()
   const [wallets,     setWallets]     = useState<SettingsWallet[]>([])
   const [walletEdits, setWalletEdits] = useState<Record<string, string>>({})
-  const [walletMsg,   setWalletMsg]   = useState('')
+  const [walletMsg,   setWalletMsg]   = useState<Notice | null>(null)
   const [savingWallet, setSavingWallet] = useState<string | null>(null)
 
   // ── Danger zone ──
@@ -90,10 +95,10 @@ export default function SettingsPage() {
       try {
         await updateProfile(profile)
         setSalaryAmount(profile.salary_iqd)
-        setMsg(t('✅ تم حفظ الملف الشخصي'))
-        setTimeout(() => setMsg(''), 3000)
+        setMsg({ ok: true, text: t('تم حفظ الملف الشخصي') })
+        setTimeout(() => setMsg(null), 3000)
       } catch (err) {
-        setMsg('❌ ' + (err instanceof Error ? err.message : String(err)))
+        setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) })
       }
     })
   }
@@ -103,12 +108,12 @@ export default function SettingsPage() {
     setSavingWallet(w.id)
     try {
       const result = await updateWalletBalance(w.id, val)
-      if (!result.ok) { setWalletMsg('❌ ' + t(result.message)); return }
+      if (!result.ok) { setWalletMsg({ ok: false, text: t(result.message) }); return }
       setWallets((prev) => prev.map((x) => (x.id === w.id ? { ...x, balance: val } : x)))
-      setWalletMsg(`✅ ${t('تم تحديث')} ${t(w.name)}`)
-      setTimeout(() => setWalletMsg(''), 3000)
+      setWalletMsg({ ok: true, text: `${t('تم تحديث')} ${t(w.name)}` })
+      setTimeout(() => setWalletMsg(null), 3000)
     } catch (err) {
-      setWalletMsg('❌ ' + (err instanceof Error ? err.message : String(err)))
+      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : String(err) })
     } finally {
       setSavingWallet(null)
     }
@@ -119,10 +124,10 @@ export default function SettingsPage() {
     startTransition(async () => {
       try {
         await updateSystemSettings(settings)
-        setMsg(t('✅ تم حفظ الإعدادات'))
-        setTimeout(() => setMsg(''), 3000)
+        setMsg({ ok: true, text: t('تم حفظ الإعدادات') })
+        setTimeout(() => setMsg(null), 3000)
       } catch (err) {
-        setMsg('❌ ' + (err instanceof Error ? err.message : String(err)))
+        setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) })
       }
     })
   }
@@ -156,7 +161,7 @@ export default function SettingsPage() {
       </div>
 
       {msg && (
-        <div className="card py-3 text-center text-sm" style={{ color: 'var(--text-primary)' }}>{msg}</div>
+        <div className="card py-3 text-center text-sm" style={{ color: 'var(--text-primary)' }}><IconLabel icon={msg.ok ? CircleCheck : CircleX} color={msg.ok ? 'var(--accent-green)' : 'var(--accent-red)'}>{msg.text}</IconLabel></div>
       )}
 
       {/* ── Profile ─────────────────────────────── */}
@@ -193,7 +198,7 @@ export default function SettingsPage() {
 
       {/* ── Wallets ─────────────────────────────── */}
       <div className="card">
-        <h2 className="font-bold mb-1" style={{ color: 'var(--text-primary)' }}>{t('👛 المحافظ والأرصدة')}</h2>
+        <h2 className="font-bold mb-1" style={{ color: 'var(--text-primary)' }}><IconLabel icon={Wallet} size={18}>{t('المحافظ والأرصدة')}</IconLabel></h2>
         <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>
           {t('حدّث رصيدك الحالي لكل محفظة')}
         </p>
@@ -228,7 +233,7 @@ export default function SettingsPage() {
           ))}
         </div>
         {walletMsg && (
-          <div className="mt-3 text-sm text-center" style={{ color: 'var(--text-primary)' }}>{walletMsg}</div>
+          <div className="mt-3 text-sm text-center" style={{ color: 'var(--text-primary)' }}><IconLabel icon={walletMsg.ok ? CircleCheck : CircleX} color={walletMsg.ok ? 'var(--accent-green)' : 'var(--accent-red)'}>{walletMsg.text}</IconLabel></div>
         )}
       </div>
 
@@ -311,7 +316,7 @@ export default function SettingsPage() {
       {/* ── System Settings (admin only) ─────────── */}
       {isAdmin && (
         <div className="card" style={{ borderColor: 'var(--accent-gold)' }}>
-          <h2 className="font-bold mb-1" style={{ color: 'var(--accent-gold)' }}>{t('⚙️ إعدادات النظام')}</h2>
+          <h2 className="font-bold mb-1" style={{ color: 'var(--accent-gold)' }}><IconLabel icon={Settings} size={18}>{t('إعدادات النظام')}</IconLabel></h2>
           <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>{t('مرئي للمسؤولين فقط')}</p>
           <form onSubmit={handleSettingsSave} className="space-y-4">
             <div>
@@ -344,7 +349,7 @@ export default function SettingsPage() {
       {/* ── Danger Zone ── */}
       <div className="card" style={{ border: '2px solid var(--accent-red)', marginTop: '32px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-          <span style={{ fontSize: '24px' }} aria-hidden="true">⚠️</span>
+          <TriangleAlert size={24} color="var(--accent-red)" aria-hidden="true" />
           <h2 className="text-xl font-bold" style={{ color: 'var(--accent-red)' }}>
             {t('منطقة الخطر')}
           </h2>
@@ -362,7 +367,7 @@ export default function SettingsPage() {
               fontWeight: 700, cursor: 'pointer', fontSize: '14px',
             }}
           >
-            🗑️ {t('مسح جميع البيانات')}
+            <IconLabel icon={Trash2} size={16}>{t('مسح جميع البيانات')}</IconLabel>
           </button>
         ) : (
           <div style={{ backgroundColor: 'var(--bg-primary)', borderRadius: '12px', padding: '20px' }}>
@@ -401,7 +406,7 @@ export default function SettingsPage() {
                   fontSize: '14px',
                 }}
               >
-                {resetting ? t('جاري المسح...') : `🗑️ ${t('تأكيد المسح')}`}
+                {resetting ? t('جاري المسح...') : <IconLabel icon={Trash2} size={16}>{t('تأكيد المسح')}</IconLabel>}
               </button>
               <button
                 onClick={() => { setShowDanger(false); setConfirmText(''); setResetMsg(''); setResetOk(false) }}

@@ -7,6 +7,7 @@ import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
 import { toRawNumber } from '@/components/ui/NumericInput'
 import type { Transaction } from '@/types/transaction'
+import { Search } from 'lucide-react'
 
 interface Props {
   isOpen: boolean
@@ -124,7 +125,7 @@ export function GlobalSearch({ isOpen, onClose }: Props) {
         }}
       >
         <div style={{ padding: '16px', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontSize: '18px' }} aria-hidden="true">🔍</span>
+          <Search size={18} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
           <input
             ref={inputRef}
             type="text"

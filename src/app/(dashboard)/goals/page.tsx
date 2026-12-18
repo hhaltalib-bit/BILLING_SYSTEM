@@ -5,7 +5,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { getSavingsGoals, addSavingsGoal, addToSavingsGoal, deleteSavingsGoal } from '@/app/(dashboard)/budget/actions'
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
-import { Plus, Trash2, Target } from 'lucide-react'
+import { Plus, Trash2, Target, PartyPopper } from 'lucide-react'
+import { IconLabel } from '@/components/ui/IconLabel'
 
 interface Goal {
   id: string
@@ -104,7 +105,7 @@ export default function GoalsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{t('🎯 الأهداف المالية')}</h1>
+          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}><IconLabel icon={Target} size={22}>{t('الأهداف المالية')}</IconLabel></h1>
           <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{t('تتبع مدخراتك وأهدافك')}</p>
         </div>
         <button
@@ -193,7 +194,7 @@ export default function GoalsPage() {
 
                 {pct >= 100 && (
                   <div className="text-center text-sm font-bold" style={{ color: 'var(--accent-green)' }}>
-                    {t('🎉 تم تحقيق الهدف!')}
+                    <IconLabel icon={PartyPopper} size={16}>{t('تم تحقيق الهدف!')}</IconLabel>
                   </div>
                 )}
               </div>

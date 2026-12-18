@@ -2,6 +2,7 @@
 
 import { useFormatters } from '@/lib/useFormatters'
 import { useT } from '@/lib/i18n'
+import { ArrowUp, ArrowDown } from 'lucide-react'
 
 interface Props {
   current: number
@@ -10,7 +11,7 @@ interface Props {
   invert?: boolean
 }
 
-/** ↑/↓ percentage change versus the previous period. Hidden when there is no baseline. */
+/** Up/down percentage change versus the previous period. Hidden when there is no baseline. */
 export function ChangeBadge({ current, previous, invert = false }: Props) {
   const fmt = useFormatters()
   const t = useT()
@@ -20,6 +21,7 @@ export function ChangeBadge({ current, previous, invert = false }: Props) {
   const pct = ((current - previous) / Math.abs(previous)) * 100
   if (!Number.isFinite(pct)) return null
   const up = pct >= 0
+  const Arrow = up ? ArrowUp : ArrowDown
   const good = invert ? !up : up
   const color = Math.abs(pct) < 0.05 ? 'var(--text-secondary)' : good ? 'var(--accent-green)' : 'var(--accent-red)'
 
@@ -33,7 +35,7 @@ export function ChangeBadge({ current, previous, invert = false }: Props) {
         marginInlineStart: '6px', whiteSpace: 'nowrap',
       }}
     >
-      <span aria-hidden="true">{up ? '↑' : '↓'}</span>
+      <Arrow size={12} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px' }} />
       <span className="sr-only">{up ? '+' : '−'}</span> {fmt.pct(Math.abs(pct))}
     </span>
   )
