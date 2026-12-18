@@ -53,6 +53,7 @@ INSERT INTO public.categories (user_id, name_ar, name_en, icon, is_default) VALU
   (NULL, 'اشتراكات الذكاء الاصطناعي', 'AI Subscriptions', 'ai', TRUE),
   (NULL, 'أكل القطط', 'Cat Food',     'cat',    TRUE),
   (NULL, 'سناكس',     'Snacks',       'snack',  TRUE),
+  (NULL, 'عطور',      'Perfumes',     'perfume', TRUE),
   (NULL, 'أخرى',      'Other',        'other',  TRUE);
 
 -- transactions: income / expense / transfer

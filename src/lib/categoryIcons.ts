@@ -4,21 +4,21 @@
 
 import {
   BookOpen, Bot, Car, Cat, Coffee, Coins, Gamepad2, Gift, Hamburger, House, Lightbulb, Music, NotebookPen,
-  Package, PawPrint, Pill, Plane, Popcorn, Scissors, Shirt, ShoppingBag, Smartphone, SoapDispenserDroplet,
+  Package, PawPrint, Pill, Plane, Popcorn, Scissors, Shirt, ShoppingBag, Smartphone, SoapDispenserDroplet, SprayCan,
   Tag, Volleyball, Wrench, type LucideIcon,
 } from 'lucide-react'
 
 const KEY_ICONS = new Map<string, LucideIcon>([
   ['food', Hamburger], ['elec', Lightbulb], ['car', Car], ['home', House], ['book', BookOpen],
   ['exam', NotebookPen], ['game', Gamepad2], ['wrench', Wrench], ['heart', Pill], ['shirt', Shirt],
-  ['other', Package], ['tag', Tag], ['ai', Bot], ['cat', Cat], ['snack', Popcorn],
+  ['other', Package], ['tag', Tag], ['ai', Bot], ['cat', Cat], ['snack', Popcorn], ['perfume', SprayCan],
 ])
 
 /** Stored (Arabic) names of the default categories → icon key, for views that only have the name. */
 const DEFAULT_NAME_KEYS = new Map<string, string>([
   ['أكل', 'food'], ['كهرباء', 'elec'], ['سيارة', 'car'], ['إيجار', 'home'], ['كورسات', 'book'],
   ['امتحانات', 'exam'], ['ألعاب', 'game'], ['صيانة', 'wrench'], ['صحة', 'heart'], ['ملابس', 'shirt'],
-  ['اشتراكات الذكاء الاصطناعي', 'ai'], ['أكل القطط', 'cat'], ['سناكس', 'snack'], ['أخرى', 'other'],
+  ['اشتراكات الذكاء الاصطناعي', 'ai'], ['أكل القطط', 'cat'], ['سناكس', 'snack'], ['عطور', 'perfume'], ['أخرى', 'other'],
 ])
 
 /** Icons offered when creating a custom category. `value` is what gets stored;

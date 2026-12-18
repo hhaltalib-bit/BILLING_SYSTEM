@@ -521,6 +521,7 @@ const pageTranslations: Record<string, { en: string }> = {
   // ── Cat Food & Snacks categories ──
   "أكل القطط": { en: "Cat Food" },
   "سناكس": { en: "Snacks" },
+  "عطور": { en: "Perfumes" },
   // ── Icon names (accessible labels) ──
   "إعادة المحاولة": { en: "Retry" },
   "صندوق": { en: "Box" },
