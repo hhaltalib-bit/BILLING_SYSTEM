@@ -2,6 +2,7 @@
 
 import { useT } from '@/lib/i18n'
 import { categoryEmoji } from '@/lib/categoryIcons'
+import { todayISO, monthStartOf, addMonths } from '@/lib/budgetMonth'
 import type { Category, Transaction } from '@/types/transaction'
 
 export interface FilterState {
@@ -28,14 +29,35 @@ export function applyFilters(transactions: Transaction[], f: FilterState): Trans
   })
 }
 
+/** 'latest' = the already-loaded list; a number = from the 1st of the month that many months ago, to today. */
+export type Period = 'latest' | 0 | 1 | 2 | 3 | 4 | 6
+
+const PERIOD_OPTIONS: { value: Period; label: string }[] = [
+  { value: 'latest', label: 'آخر 500 حركة' },
+  { value: 0,        label: 'هذا الشهر' },
+  { value: 1,        label: 'قبل شهر' },
+  { value: 2,        label: 'قبل شهرين' },
+  { value: 3,        label: 'قبل 3 أشهر' },
+  { value: 4,        label: 'قبل 4 أشهر' },
+  { value: 6,        label: 'قبل 6 أشهر' },
+]
+
+/** Inclusive, cumulative date range in Baghdad time: (2) on 2026-12-17 → 2026-10-01..2026-12-17 */
+export function periodRange(monthsBack: Exclude<Period, 'latest'>): { from: string; to: string } {
+  const to = todayISO()
+  return { from: addMonths(monthStartOf(to), -monthsBack), to }
+}
+
 interface Props {
+  period: Period
+  onPeriodChange: (period: Period) => void
   filters: FilterState
   categories: Category[]
   onChange: (filters: FilterState) => void
   onClear: () => void
 }
 
-export function TransactionFilters({ filters, categories, onChange, onClear }: Props) {
+export function TransactionFilters({ period, onPeriodChange, filters, categories, onChange, onClear }: Props) {
   const t = useT()
 
   const inputStyle: React.CSSProperties = {
@@ -54,6 +76,17 @@ export function TransactionFilters({ filters, categories, onChange, onClear }: P
         borderRadius: '12px', marginBottom: '12px',
       }}
     >
+      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '13px' }}>
+        {t('الفترة')}
+        <select
+          value={period}
+          onChange={(e) => onPeriodChange(e.target.value === 'latest' ? 'latest' : Number(e.target.value) as Period)}
+          style={inputStyle}
+        >
+          {PERIOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
+        </select>
+      </label>
+
       <input
         type="date"
         value={filters.dateFrom}

@@ -3,7 +3,7 @@
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
 import { getAuthUser } from '@/lib/supabase/getUser'
 import { revalidatePath } from 'next/cache'
-import { WALLET_META, WALLET_ORDER, WALLET_LABELS_AR, DEFAULT_USD_TO_IQD, TRANSACTION_FETCH_LIMIT } from '@/lib/constants'
+import { WALLET_META, WALLET_ORDER, WALLET_LABELS_AR, DEFAULT_USD_TO_IQD, TRANSACTION_FETCH_LIMIT, PERIOD_FETCH_CAP } from '@/lib/constants'
 import { type ActionResult, ok, fail, notAuthenticated, unknownError, ERROR_CODES } from '@/lib/action-result'
 import { AddTransactionSchema, UpdateTransactionSchema, firstIssue } from '@/lib/validators'
 import { log } from '@/lib/logger'
@@ -93,16 +93,20 @@ async function loadTransactions(
   supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
   userId: string,
   range?: { from: string; to: string },   // inclusive YYYY-MM-DD; no row limit when set
+  page?: { offset: number; size: number },
 ): Promise<Transaction[]> {
   let query = supabase
     .from('transactions')
     .select(TX_SELECT)
     .eq('user_id', userId)
   if (range) query = query.gte('date', range.from).lte('date', range.to)
-  const { data: txData, error } = await query
+  query = query
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(range ? 10_000 : TRANSACTION_FETCH_LIMIT)
+  // Paged reads need a unique last sort key, or ties could repeat or skip rows between pages
+  const { data: txData, error } = await (page
+    ? query.order('id').range(page.offset, page.offset + page.size - 1)
+    : query.limit(range ? 10_000 : TRANSACTION_FETCH_LIMIT))
   if (error) throw new Error(error.message)
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase nested joins have complex inferred types
@@ -144,6 +148,31 @@ export async function getTransactionsPageData() {
     loadTransactions(supabase, user.id),
   ])
   return { wallets, categories, transactions }
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const PERIOD_PAGE_SIZE = 1_000   // PostgREST's default max rows per response
+
+/** The user's transactions dated from..to (inclusive YYYY-MM-DD), newest first,
+ *  at most PERIOD_FETCH_CAP rows. */
+export async function getTransactionsInRange(from: string, to: string): Promise<ActionResult<Transaction[]>> {
+  const user = await getAuthUser()
+  if (!user) return notAuthenticated()
+  if (!ISO_DATE_RE.test(from) || !ISO_DATE_RE.test(to) || from > to) return fail(ERROR_CODES.VALIDATION_ERROR, 'تاريخ غير صالح')
+
+  const supabase = await createServerSupabaseClient()
+  try {
+    const rows: Transaction[] = []
+    while (rows.length < PERIOD_FETCH_CAP) {
+      const chunk = await loadTransactions(supabase, user.id, { from, to }, { offset: rows.length, size: PERIOD_PAGE_SIZE })
+      rows.push(...chunk)
+      if (chunk.length < PERIOD_PAGE_SIZE) break
+    }
+    return ok(rows)
+  } catch (err) {
+    log('error', 'getTransactionsInRange', 'load failed', err)
+    return unknownError()
+  }
 }
 
 /** Everything the monthly PDF needs: all of the month's transactions (not the

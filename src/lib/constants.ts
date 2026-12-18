@@ -39,6 +39,9 @@ export const SALARY_CUTOFF_DAY = 25
 /** Max transactions loaded for the list, its filters and the global search. */
 export const TRANSACTION_FETCH_LIMIT = 500
 
+/** Max transactions loaded for one selection of the Transactions page's Period filter. */
+export const PERIOD_FETCH_CAP = 5_000
+
 /** How long a deleted transaction can be restored (deleted_transactions.expires_at, migration 010). */
 export const UNDO_TIMEOUT_MINUTES = 5
 
